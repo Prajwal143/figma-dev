@@ -1,0 +1,9 @@
+{
+  "name": "figma-dev",
+  "id": "1094952627316974268",
+  "api": "1.0.0",
+  "main": "dist/code.js",
+  "ui": "ui.html",
+  "editorType": ["figma"],
+  "permissions": ["currentuser"]
+}

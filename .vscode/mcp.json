@@ -1,0 +1,17 @@
+{
+  "servers": {
+    "figma-dev": {
+      "type": "stdio",
+      "command": "cmd.exe",
+      "args": [
+        "/d",
+        "/s",
+        "/c",
+        "\"${workspaceFolder}\\ai-service\\.venv\\Scripts\\python.exe\" \"${workspaceFolder}\\ai-service\\run_mcp.py\""
+      ],
+      "env": {
+        "AI_SERVICE_URL": "http://127.0.0.1:8000"
+      }
+    }
+  }
+}

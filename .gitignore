@@ -1,0 +1,28 @@
+# Dependencies
+node_modules/
+
+# Build outputs
+dist/
+build/
+bin/*.js
+bin/*.d.ts
+bin/*.js.map
+bin/*.tsbuildinfo
+figma-plugin/dist/
+
+# Environment — never commit real secrets
+.env
+ai-service/.env
+
+# Runtime data
+ai-service/.plugin_store.json
+ai-service/.chromadb/
+
+# Python cache
+__pycache__/
+*.pyc
+*.pyo
+
+# OS
+.DS_Store
+Thumbs.db

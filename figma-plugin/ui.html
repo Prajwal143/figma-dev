@@ -1,0 +1,671 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <style>
+    :root {
+      --blue:#18a0fb; --green:#1bc47d; --red:#f24822; --orange:#f5a623;
+      --bg:#1e1e1e; --surface:#2c2c2c; --surface2:#363636; --border:#3a3a3a;
+      --text:#e0e0e0; --muted:#888; --font:11px/1.4 Inter,sans-serif;
+    }
+    *{box-sizing:border-box;margin:0;padding:0}
+    body{background:var(--bg);color:var(--text);font:var(--font);display:flex;flex-direction:column;height:520px;overflow:hidden}
+
+    /* Header */
+    header{padding:7px 10px;background:var(--surface);border-bottom:1px solid var(--border);display:flex;align-items:center;gap:6px;flex-shrink:0}
+    header strong{flex:1;font-size:12px;letter-spacing:.3px}
+    #ws-dot{width:8px;height:8px;border-radius:50%;background:var(--red);flex-shrink:0;transition:background .3s}
+    #ws-dot.ok{background:var(--green)}
+    .hdr-btn{font-size:10px;background:none;border:1px solid var(--border);color:var(--muted);border-radius:3px;padding:2px 6px;cursor:pointer}
+    .hdr-btn:hover{border-color:var(--blue);color:var(--blue)}
+
+    /* Tabs */
+    nav{display:flex;background:var(--surface);border-bottom:1px solid var(--border);flex-shrink:0}
+    nav button{flex:1;padding:6px 4px;font-size:10px;background:none;border:none;color:var(--muted);cursor:pointer;border-bottom:2px solid transparent;transition:color .15s;white-space:nowrap}
+    nav button.active{color:var(--blue);border-bottom-color:var(--blue)}
+
+    /* Panels */
+    .panel{flex:1;overflow:hidden;display:none;flex-direction:column;min-height:0}
+    .panel.active{display:flex}
+
+    /* ── Selection panel ── */
+    #sel-header{padding:6px 10px;background:var(--surface);border-bottom:1px solid var(--border);flex-shrink:0}
+    .sel-name{font-weight:600;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:240px}
+    .sel-meta{font-size:10px;color:var(--muted);margin-top:2px;display:flex;gap:8px;flex-wrap:wrap}
+    .sel-meta .tag{background:var(--surface2);border-radius:3px;padding:1px 5px;font-size:9px;text-transform:uppercase;letter-spacing:.5px}
+    .sel-meta .tag.variant{background:#2d3a1e;color:#7ec850}
+    .sel-meta .tag.comp{background:#1e2d3a;color:#50a8e8}
+
+    /* Properties mini-panel */
+    #props-grid{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:6px 10px;flex-shrink:0;border-bottom:1px solid var(--border)}
+    .prop{display:flex;flex-direction:column;gap:1px}
+    .prop-label{font-size:9px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px}
+    .prop-value{font-size:11px;color:var(--text);font-family:monospace;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .prop-value.fill{height:14px;border-radius:2px;border:1px solid rgba(255,255,255,.1)}
+
+    /* Node ID row */
+    #nodeid-row{display:flex;align-items:center;gap:6px;padding:4px 10px;border-bottom:1px solid var(--border);flex-shrink:0;background:var(--surface)}
+    #nodeid-val{flex:1;font-size:10px;font-family:monospace;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    #btn-copy-id{font-size:9px;padding:2px 6px;background:none;border:1px solid var(--border);color:var(--muted);border-radius:3px;cursor:pointer;flex-shrink:0}
+    #btn-copy-id:hover{color:var(--blue);border-color:var(--blue)}
+
+    /* Export options */
+    #export-opts{display:flex;align-items:center;gap:6px;padding:6px 10px;border-bottom:1px solid var(--border);flex-shrink:0}
+    #export-opts label{font-size:10px;color:var(--muted)}
+    #export-opts select{background:var(--surface2);color:var(--text);border:1px solid var(--border);border-radius:3px;padding:2px 4px;font-size:10px;cursor:pointer}
+    #btn-extract{margin:8px 10px 4px;padding:8px;background:var(--blue);color:#fff;border:none;border-radius:4px;cursor:pointer;font-size:12px;font-weight:600;flex-shrink:0;transition:background .15s}
+    #btn-extract:disabled{opacity:.35;cursor:default}
+    #btn-extract:not(:disabled):hover{background:#0d8de0}
+    #btn-copy-prompt{margin:0 10px 8px;padding:5px;background:none;border:1px solid var(--border);color:var(--muted);border-radius:4px;cursor:pointer;font-size:10px;text-align:center}
+    #btn-copy-prompt:hover{border-color:var(--blue);color:var(--blue)}
+
+    /* Progress bar */
+    #progress-wrap{padding:0 10px 6px;flex-shrink:0;display:none}
+    #progress-bar{height:3px;background:var(--surface2);border-radius:2px;overflow:hidden}
+    #progress-fill{height:100%;background:var(--blue);transition:width .2s;width:0}
+    #progress-label{font-size:9px;color:var(--muted);margin-top:2px}
+
+    /* Child tree preview */
+    #child-tree-wrap{flex:1;overflow-y:auto;border-top:1px solid var(--border);display:none}
+    #child-tree-header{padding:4px 10px;background:var(--surface);font-size:9px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;display:flex;justify-content:space-between}
+    #child-tree{list-style:none;padding:2px 6px}
+    #child-tree li{padding:3px 6px;border-radius:3px;display:flex;align-items:center;gap:5px;cursor:pointer;user-select:none}
+    #child-tree li:hover{background:var(--surface)}
+    #child-tree li .node-name{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:10px}
+    #child-tree li .dims{font-size:9px;color:var(--muted);flex-shrink:0}
+
+    /* ── Browse panel ── */
+    #browse-controls{padding:6px 10px;background:var(--surface);border-bottom:1px solid var(--border);flex-shrink:0;display:flex;flex-direction:column;gap:5px}
+    #page-select{background:var(--surface2);color:var(--text);border:1px solid var(--border);border-radius:3px;padding:3px 6px;font-size:10px;width:100%;cursor:pointer}
+    .browse-row{display:flex;align-items:center;gap:5px}
+    #search-input{flex:1;background:var(--surface2);color:var(--text);border:1px solid var(--border);border-radius:3px;padding:4px 7px;font-size:10px;outline:none}
+    #search-input::placeholder{color:var(--muted)}
+    #search-input:focus{border-color:var(--blue)}
+    #btn-refresh{font-size:10px;background:none;border:1px solid var(--border);color:var(--muted);border-radius:3px;padding:3px 7px;cursor:pointer;flex-shrink:0}
+    #btn-refresh:hover{color:var(--blue);border-color:var(--blue)}
+    #tree-list{list-style:none;padding:4px 8px;flex:1;overflow-y:auto}
+    #tree-list li{padding:4px 6px;border-radius:4px;cursor:pointer;display:flex;align-items:center;gap:5px;user-select:none}
+    #tree-list li:hover{background:var(--surface)}
+    .badge{font-size:9px;padding:1px 4px;border-radius:3px;background:var(--surface2);color:var(--muted);text-transform:uppercase;flex-shrink:0;font-family:monospace}
+    .badge.SET{background:#2d3a1e;color:#7ec850}
+    .badge.CMP{background:#1e2d3a;color:#50a8e8}
+    .badge.INS{background:#2d2a1e;color:#e8c450}
+    .node-name{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:10px}
+    .dims{font-size:9px;color:var(--muted);flex-shrink:0}
+    #tree-empty{color:var(--muted);font-size:11px;text-align:center;padding:20px}
+
+    /* ── History panel ── */
+    #hist-header{padding:6px 10px;background:var(--surface);border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;flex-shrink:0}
+    #hist-header span{font-size:10px;color:var(--muted)}
+    #btn-clear-hist{font-size:9px;background:none;border:none;color:var(--muted);cursor:pointer;padding:0}
+    #btn-clear-hist:hover{color:var(--red)}
+    #history-list{list-style:none;padding:4px 8px;flex:1;overflow-y:auto}
+    #history-list li{padding:5px 6px;border-radius:4px;cursor:pointer;display:flex;align-items:center;gap:6px}
+    #history-list li:hover{background:var(--surface)}
+    #history-list li .name{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:10px}
+    #history-list li .time{font-size:9px;color:var(--muted);flex-shrink:0}
+    #history-empty{color:var(--muted);font-size:11px;text-align:center;padding:20px}
+
+    /* Status bar */
+    footer{padding:4px 10px;background:var(--surface);border-top:1px solid var(--border);font-size:10px;color:var(--muted);flex-shrink:0;height:22px;overflow:hidden;white-space:nowrap;display:flex;align-items:center}
+    footer.error{color:var(--red)}
+    footer.success{color:var(--green)}
+    footer.warn{color:var(--orange)}
+
+    ::-webkit-scrollbar{width:4px}
+    ::-webkit-scrollbar-track{background:transparent}
+    ::-webkit-scrollbar-thumb{background:var(--border);border-radius:2px}
+  </style>
+</head>
+<body>
+
+<header>
+  <strong>figma-dev</strong>
+  <div id="ws-dot" title="AI server status"></div>
+  <button class="hdr-btn" id="btn-reconnect">Reconnect</button>
+</header>
+
+<nav>
+  <button class="active" data-tab="sel">Selection</button>
+  <button data-tab="browse">Browse</button>
+  <button data-tab="hist">History</button>
+</nav>
+
+<!-- ── Selection Panel ── -->
+<div class="panel active" id="tab-sel">
+  <div id="sel-header">
+    <div class="sel-name" id="sel-name">Nothing selected</div>
+    <div class="sel-meta" id="sel-meta"></div>
+  </div>
+
+  <div id="props-grid" style="display:none">
+    <div class="prop"><span class="prop-label">Width</span><span class="prop-value" id="prop-w">—</span></div>
+    <div class="prop"><span class="prop-label">Height</span><span class="prop-value" id="prop-h">—</span></div>
+    <div class="prop"><span class="prop-label">Fill</span><div class="prop-value fill" id="prop-fill"></div></div>
+    <div class="prop"><span class="prop-label">Radius</span><span class="prop-value" id="prop-r">—</span></div>
+    <div class="prop"><span class="prop-label">Font</span><span class="prop-value" id="prop-font">—</span></div>
+    <div class="prop"><span class="prop-label">Font size</span><span class="prop-value" id="prop-fsize">—</span></div>
+  </div>
+
+  <div id="nodeid-row" style="display:none">
+    <span id="nodeid-val"></span>
+    <button id="btn-copy-id" title="Copy node ID">Copy ID</button>
+  </div>
+
+  <div id="export-opts">
+    <label>Format</label>
+    <select id="sel-format"><option value="PNG">PNG</option><option value="SVG">SVG + PNG</option><option value="JPEG">JPEG</option></select>
+    <label>Scale</label>
+    <select id="sel-scale"><option value="1">1×</option><option value="2" selected>2×</option><option value="3">3×</option></select>
+  </div>
+
+  <button id="btn-extract" disabled>Extract Selected</button>
+  <button id="btn-copy-prompt" style="display:none">Copy MCP workflow prompt</button>
+
+  <div id="progress-wrap">
+    <div id="progress-bar"><div id="progress-fill"></div></div>
+    <div id="progress-label"></div>
+  </div>
+
+  <div id="child-tree-wrap">
+    <div id="child-tree-header">
+      <span id="child-tree-label">Children</span>
+      <span id="child-tree-count"></span>
+    </div>
+    <ul id="child-tree"></ul>
+  </div>
+</div>
+
+<!-- ── Browse Panel ── -->
+<div class="panel" id="tab-browse">
+  <div id="browse-controls">
+    <select id="page-select"><option>Loading pages…</option></select>
+    <div class="browse-row">
+      <input id="search-input" placeholder="Search nodes…" type="text" autocomplete="off">
+      <button id="btn-refresh">Refresh</button>
+    </div>
+  </div>
+  <ul id="tree-list"><li id="tree-empty">Loading page tree…</li></ul>
+</div>
+
+<!-- ── History Panel ── -->
+<div class="panel" id="tab-hist">
+  <div id="hist-header">
+    <span id="hist-count">No extractions yet</span>
+    <button id="btn-clear-hist">Clear</button>
+  </div>
+  <ul id="history-list"><li id="history-empty">No extractions yet</li></ul>
+</div>
+
+<footer id="status">Connecting to AI server…</footer>
+
+<script>
+  // ── State ──────────────────────────────────────────────────────────────────
+  let ws = null;
+  let pendingRequestId = null;   // set when the AI server asks us to extract a node
+  const history = [];
+  let allNodes = [];          // flat list for search
+  let lastExtracted = null;   // last single extracted payload for prompt copy
+
+  // ── DOM refs ───────────────────────────────────────────────────────────────
+  const statusBar   = document.getElementById('status');
+  const wsDot       = document.getElementById('ws-dot');
+  const selName     = document.getElementById('sel-name');
+  const selMeta     = document.getElementById('sel-meta');
+  const propsGrid   = document.getElementById('props-grid');
+  const nodeidRow   = document.getElementById('nodeid-row');
+  const nodeidVal   = document.getElementById('nodeid-val');
+  const btnExtract  = document.getElementById('btn-extract');
+  const btnCopyPrompt = document.getElementById('btn-copy-prompt');
+  const progressWrap = document.getElementById('progress-wrap');
+  const progressFill = document.getElementById('progress-fill');
+  const progressLabel = document.getElementById('progress-label');
+  const historyList = document.getElementById('history-list');
+  const treeList    = document.getElementById('tree-list');
+  const searchInput = document.getElementById('search-input');
+  const pageSelect  = document.getElementById('page-select');
+
+  function setStatus(msg, type) { statusBar.textContent = msg; statusBar.className = type || ''; }
+
+  // ── WebSocket ──────────────────────────────────────────────────────────────
+  function connectWS() {
+    setStatus('Connecting to AI server…');
+    ws = new WebSocket('ws://localhost:8000/ws');
+    ws.onopen  = () => { wsDot.className = 'ok'; setStatus('AI server connected ✅', 'success'); };
+    ws.onclose = () => { wsDot.className = ''; setStatus('AI server disconnected — retrying in 5s', 'error'); setTimeout(connectWS, 5000); };
+    ws.onerror = () => { wsDot.className = ''; setStatus('WebSocket error', 'error'); };
+    ws.onmessage = (event) => {
+      let request;
+      try { request = JSON.parse(event.data); } catch (_) { return; }
+      if (request.type !== 'request') return;
+
+      pendingRequestId = request.requestId || null;
+      const format = document.getElementById('sel-format').value;
+      const scale = parseFloat(document.getElementById('sel-scale').value);
+      const pluginMessage = { type: '', format, scale };
+
+      if (request.action === 'protocol' && request.operation) {
+        setStatus('Handling MCP Figma request…');
+        parent.postMessage({ pluginMessage: {
+          type: 'protocol-request',
+          request: {
+            type: request.operation,
+            requestId: pendingRequestId,
+            nodeIds: request.nodeIds,
+            params: request.params,
+          },
+        }}, '*');
+        return;
+      } else if (request.action === 'selection') {
+        pluginMessage.type = 'extract-selection';
+      } else if (request.action === 'node' && request.nodeId) {
+        pluginMessage.type = 'extract-node-id';
+        pluginMessage.nodeId = request.nodeId;
+      } else {
+        sendToServer({
+          type: 'request-result',
+          requestId: pendingRequestId,
+          status: 'error',
+          detail: `Unsupported Figma request: ${request.action}`,
+        });
+        pendingRequestId = null;
+        return;
+      }
+
+      setStatus('Extracting data requested by MCP…');
+      parent.postMessage({ pluginMessage }, '*');
+    };
+  }
+  connectWS();
+  document.getElementById('btn-reconnect').onclick = () => { try { ws?.close(); } catch(_){} };
+
+  function sendToServer(data) {
+    if (ws && ws.readyState === WebSocket.OPEN) {
+      ws.send(JSON.stringify(data));
+      return true;
+    }
+    setStatus('AI server not connected — data not sent', 'error');
+    return false;
+  }
+
+  // ── Tabs ───────────────────────────────────────────────────────────────────
+  document.querySelectorAll('nav button').forEach(btn => {
+    btn.onclick = () => {
+      document.querySelectorAll('nav button').forEach(b => b.classList.remove('active'));
+      document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+      btn.classList.add('active');
+      document.getElementById('tab-' + btn.dataset.tab).classList.add('active');
+      if (btn.dataset.tab === 'browse') loadPageTree();
+    };
+  });
+
+  // ── Extract button ─────────────────────────────────────────────────────────
+  btnExtract.onclick = () => {
+    btnExtract.disabled = true;
+    progressWrap.style.display = 'block';
+    progressFill.style.width = '0';
+    parent.postMessage({ pluginMessage: {
+      type: 'extract-selection',
+      format: document.getElementById('sel-format').value,
+      scale:  parseFloat(document.getElementById('sel-scale').value),
+    }}, '*');
+  };
+
+  // ── Clipboard helper (navigator.clipboard not available in Figma iframe) ───
+  function copyToClipboard(text) {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.cssText = 'position:fixed;top:0;left:0;opacity:0;pointer-events:none';
+    document.body.appendChild(ta);
+    ta.focus();
+    ta.select();
+    try { document.execCommand('copy'); } catch(_) {}
+    document.body.removeChild(ta);
+  }
+
+  // ── Copy node ID ───────────────────────────────────────────────────────────
+  document.getElementById('btn-copy-id').onclick = () => {
+    const id = nodeidVal.textContent;
+    if (id) { copyToClipboard(id); setStatus(`Copied node ID: ${id}`, 'success'); }
+  };
+
+  // ── Copy MCP workflow prompt ────────────────────────────────────────────────
+  btnCopyPrompt.onclick = () => {
+    if (!lastExtracted) return;
+    const d = lastExtracted;
+    const prompt =
+`Build an Angular component from the Figma design I just extracted.
+
+Node: ${d.nodeName} (${d.nodeType})
+Node ID: ${d.nodeId}
+Page: ${d.pageName}
+Size: ${JSON.parse(d.metadata||'{}').width ?? '?'} × ${JSON.parse(d.metadata||'{}').height ?? '?'} px
+Variants: ${d.variants?.length || 0}
+
+Run the full MCP workflow:
+list_nodes() → get_node() → analyze_node() → scan_project() → get_design_tokens() → get_existing_component() → generate → review × 2 → fix P0/P1 → write_component_files()`;
+    copyToClipboard(prompt);
+    setStatus('MCP workflow prompt copied to clipboard ✅', 'success');
+  };
+
+  // ── Child tree preview ────────────────────────────────────────────────────
+  function renderChildTree(children) {
+    const wrap = document.getElementById('child-tree-wrap');
+    const ul = document.getElementById('child-tree');
+    const countEl = document.getElementById('child-tree-count');
+    ul.innerHTML = '';
+    let total = 0;
+    function walk(nodes, indent) {
+      nodes.forEach(n => {
+        total++;
+        const li = document.createElement('li');
+        li.style.paddingLeft = (6 + indent * 12) + 'px';
+        const bg = badgeFor(n.type);
+        li.innerHTML = `<span class="badge ${bg}">${bg}</span><span class="node-name" title="${n.name}">${n.name}</span><span class="dims">${n.width}×${n.height}</span>`;
+        li.onclick = () => {
+          parent.postMessage({ pluginMessage: { type: 'focus-node', nodeId: n.id }}, '*');
+          parent.postMessage({ pluginMessage: {
+            type: 'extract-node-id', nodeId: n.id,
+            format: document.getElementById('sel-format').value,
+            scale: parseFloat(document.getElementById('sel-scale').value),
+          }}, '*');
+          setStatus(`Extracting "${n.name}"…`);
+        };
+        ul.appendChild(li);
+        if (n.children?.length) walk(n.children, indent + 1);
+      });
+    }
+    walk(children, 0);
+    countEl.textContent = `${total} node(s)`;
+    wrap.style.display = 'flex';
+    wrap.style.flexDirection = 'column';
+  }
+
+  // ── Properties preview ─────────────────────────────────────────────────────
+  function showProps(node) {
+    if (!node) { propsGrid.style.display = 'none'; nodeidRow.style.display = 'none'; return; }
+    propsGrid.style.display = 'grid';
+    nodeidRow.style.display = 'flex';
+    document.getElementById('prop-w').textContent = node.width + 'px';
+    document.getElementById('prop-h').textContent = node.height + 'px';
+    document.getElementById('prop-r').textContent = '—';
+    document.getElementById('prop-font').textContent = '—';
+    document.getElementById('prop-fsize').textContent = '—';
+    document.getElementById('prop-fill').style.background = 'transparent';
+    nodeidVal.textContent = node.id;
+
+    // Try to extract fill + type info from metadata
+    if (node._meta) {
+      const m = node._meta;
+      const fill = m.fills?.[0];
+      if (fill?.type === 'SOLID') {
+        const c = fill.color;
+        const hex = c ? '#' + [c.r,c.g,c.b].map(x=>Math.round(x*255).toString(16).padStart(2,'0')).join('') : '';
+        document.getElementById('prop-fill').style.background = hex;
+      }
+      if (m.cornerRadius) document.getElementById('prop-r').textContent = m.cornerRadius + 'px';
+      if (m.fontName) document.getElementById('prop-font').textContent = m.fontName.family || '—';
+      if (m.fontSize) document.getElementById('prop-fsize').textContent = m.fontSize + 'px';
+    }
+  }
+
+  // ── Selection changed ──────────────────────────────────────────────────────
+  function handleSelectionChanged(msg) {
+    btnCopyPrompt.style.display = 'none';
+    document.getElementById('child-tree-wrap').style.display = 'none';
+    if (msg.count === 0) {
+      selName.textContent = 'Nothing selected';
+      selMeta.innerHTML = '';
+      btnExtract.disabled = true;
+      propsGrid.style.display = 'none';
+      nodeidRow.style.display = 'none';
+      return;
+    }
+    const first = msg.nodes[0];
+    selName.textContent = msg.count === 1 ? first.name : `${msg.count} nodes selected`;
+    selMeta.innerHTML = '';
+    msg.nodes.slice(0, 3).forEach(n => {
+      const badge = document.createElement('span');
+      badge.className = 'tag' + (n.type === 'COMPONENT_SET' ? ' variant' : n.type === 'COMPONENT' || n.type === 'INSTANCE' ? ' comp' : '');
+      badge.textContent = badgeFor(n.type);
+      selMeta.appendChild(badge);
+      if (msg.count === 1) {
+        const dims = document.createElement('span');
+        dims.textContent = `${n.width} × ${n.height}`;
+        selMeta.appendChild(dims);
+        if (n.variantCount > 0) {
+          const vc = document.createElement('span');
+          vc.textContent = `${n.variantCount} variants`;
+          vc.style.color = '#7ec850';
+          selMeta.appendChild(vc);
+        }
+      }
+    });
+    btnExtract.disabled = false;
+    showProps(msg.count === 1 ? msg.nodes[0] : null);
+    // Render child tree for single selection
+    if (msg.count === 1 && msg.nodes[0].children?.length) {
+      renderChildTree(msg.nodes[0].children);
+    }
+  }
+
+  // ── Badge helper ───────────────────────────────────────────────────────────
+  function badgeFor(type) {
+    const map = { FRAME:'FRM', COMPONENT:'CMP', COMPONENT_SET:'SET', INSTANCE:'INS',
+                  GROUP:'GRP', TEXT:'TXT', VECTOR:'VEC', RECTANGLE:'REC', IMAGE:'IMG',
+                  ELLIPSE:'ELL', BOOLEAN_OPERATION:'BOOL', SECTION:'SEC' };
+    return map[type] || type.slice(0,3);
+  }
+
+  // ── History ────────────────────────────────────────────────────────────────
+  function addHistory(name, type, nodeId) {
+    const now = new Date();
+    const time = now.getHours().toString().padStart(2,'0') + ':' + now.getMinutes().toString().padStart(2,'0');
+    history.unshift({ name, type, nodeId, time });
+    if (history.length > 30) history.pop();
+    renderHistory();
+  }
+  function renderHistory() {
+    const empty = document.getElementById('history-empty');
+    if (empty) empty.remove();
+    historyList.innerHTML = '';
+    document.getElementById('hist-count').textContent = `${history.length} extraction(s)`;
+    history.forEach(h => {
+      const li = document.createElement('li');
+      const bg = badgeFor(h.type);
+      li.innerHTML = `<span class="badge ${bg}">${bg}</span><span class="name" title="${h.name}">${h.name}</span><span class="time">${h.time}</span>`;
+      li.onclick = () => {
+        parent.postMessage({ pluginMessage: { type: 'focus-node', nodeId: h.nodeId }}, '*');
+        parent.postMessage({ pluginMessage: { type: 'extract-node-id', nodeId: h.nodeId,
+          format: document.getElementById('sel-format').value,
+          scale: parseFloat(document.getElementById('sel-scale').value),
+        }}, '*');
+        setStatus(`Re-extracting "${h.name}"…`);
+      };
+      historyList.appendChild(li);
+    });
+  }
+  document.getElementById('btn-clear-hist').onclick = () => {
+    history.length = 0;
+    historyList.innerHTML = '<li id="history-empty">No extractions yet</li>';
+    document.getElementById('hist-count').textContent = 'No extractions yet';
+  };
+
+  // ── Browse: page list ──────────────────────────────────────────────────────
+  function loadPageList() {
+    parent.postMessage({ pluginMessage: { type: 'load-page-list' }}, '*');
+  }
+  function loadPageTree(pageId) {
+    treeList.innerHTML = '<li id="tree-empty">Loading…</li>';
+    allNodes = [];
+    parent.postMessage({ pluginMessage: { type: 'load-page-tree', pageId: pageId || null }}, '*');
+  }
+
+  pageSelect.onchange = () => {
+    const pid = pageSelect.value;
+    parent.postMessage({ pluginMessage: { type: 'switch-page', pageId: pid }}, '*');
+    loadPageTree(pid);
+  };
+  document.getElementById('btn-refresh').onclick = () => loadPageTree(pageSelect.value);
+
+  // ── Search ─────────────────────────────────────────────────────────────────
+  searchInput.oninput = () => {
+    const q = searchInput.value.trim().toLowerCase();
+    if (!q) { renderNodes(allNodes, treeList, 0); return; }
+    const flat = [];
+    function walk(nodes) { nodes.forEach(n => { if (n.name.toLowerCase().includes(q)) flat.push(n); if (n.children) walk(n.children); }); }
+    walk(allNodes);
+    treeList.innerHTML = '';
+    if (!flat.length) { treeList.innerHTML = '<li id="tree-empty">No results</li>'; return; }
+    flat.forEach(n => {
+      const li = makeNodeItem(n, 0);
+      treeList.appendChild(li);
+    });
+  };
+
+  // ── Tree rendering ─────────────────────────────────────────────────────────
+  function makeNodeItem(n, indent) {
+    const li = document.createElement('li');
+    li.style.paddingLeft = (6 + indent * 10) + 'px';
+    const bg = badgeFor(n.type);
+    li.innerHTML = `<span class="badge ${bg}">${bg}</span><span class="node-name" title="${n.name}">${n.name}</span><span class="dims">${Math.round(n.width)}×${Math.round(n.height)}</span>`;
+    li.onclick = (e) => {
+      e.stopPropagation();
+      parent.postMessage({ pluginMessage: { type: 'focus-node', nodeId: n.id }}, '*');
+      parent.postMessage({ pluginMessage: { type: 'extract-node-id', nodeId: n.id,
+        format: document.getElementById('sel-format').value,
+        scale: parseFloat(document.getElementById('sel-scale').value),
+      }}, '*');
+      setStatus(`Extracting "${n.name}"…`);
+      // switch to selection tab
+      document.querySelectorAll('nav button').forEach(b => b.classList.remove('active'));
+      document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+      document.querySelector('nav button[data-tab="sel"]').classList.add('active');
+      document.getElementById('tab-sel').classList.add('active');
+    };
+    return li;
+  }
+
+  function renderNodes(nodes, container, indent) {
+    nodes.forEach(n => {
+      container.appendChild(makeNodeItem(n, indent));
+      if (n.children?.length) renderNodes(n.children, container, indent + 1);
+    });
+  }
+
+  // ── Plugin → UI messages ───────────────────────────────────────────────────
+  window.onmessage = (event) => {
+    const msg = event.data.pluginMessage;
+    if (!msg) return;
+
+    if (msg.type === 'selection-changed') {
+      handleSelectionChanged(msg);
+    }
+
+    if (msg.type === 'progress') {
+      const pct = Math.round((msg.current / msg.total) * 100);
+      progressFill.style.width = pct + '%';
+      progressLabel.textContent = `${msg.current}/${msg.total} — ${msg.name}`;
+    }
+
+    if (msg.type === 'extracted') {
+      const d = msg.data;
+      lastExtracted = d;
+      btnExtract.disabled = false;
+      progressWrap.style.display = 'none';
+      addHistory(d.nodeName, d.nodeType, d.nodeId);
+      // Update selection header
+      selName.textContent = d.nodeName;
+      nodeidRow.style.display = 'flex';
+      nodeidVal.textContent = d.nodeId;
+      btnCopyPrompt.style.display = '';
+      if (pendingRequestId) {
+        sendToServer({ ...d, requestId: pendingRequestId });
+        pendingRequestId = null;
+      } else {
+        sendToServer(d);
+      }
+    }
+
+    if (msg.type === 'protocol-response') {
+      sendToServer({
+        requestId: msg.requestId,
+        data: msg.data,
+        error: msg.error,
+      });
+      setStatus(msg.error ? `MCP request failed: ${msg.error}` : 'MCP request complete', msg.error ? 'error' : 'success');
+    }
+
+    if (msg.type === 'extracted-batch') {
+      const batch = msg.data;
+      btnExtract.disabled = false;
+      progressWrap.style.display = 'none';
+      if (!batch.length) { setStatus('No data extracted', 'error'); return; }
+      lastExtracted = batch[0];
+      batch.forEach(d => {
+        addHistory(d.nodeName, d.nodeType, d.nodeId);
+        sendToServer(d);
+      });
+      if (pendingRequestId) {
+        sendToServer({
+          type: 'request-result',
+          requestId: pendingRequestId,
+          action: 'selection',
+          nodes: batch.map(d => d.nodeId),
+          nodeNames: batch.map(d => d.nodeName),
+        });
+        pendingRequestId = null;
+      }
+      selName.textContent = `${batch.length} node(s) extracted`;
+      btnCopyPrompt.style.display = '';
+      setStatus(`Sent ${batch.length} node(s) to AI server ✅`, 'success');
+    }
+
+    if (msg.type === 'page-list') {
+      pageSelect.innerHTML = '';
+      msg.pages.forEach(p => {
+        const opt = document.createElement('option');
+        opt.value = p.id;
+        opt.textContent = p.name;
+        if (p.id === msg.currentPageId) opt.selected = true;
+        pageSelect.appendChild(opt);
+      });
+    }
+
+    if (msg.type === 'page-tree') {
+      treeList.innerHTML = '';
+      allNodes = msg.data;
+      if (!msg.data.length) { treeList.innerHTML = '<li id="tree-empty">No frames on this page</li>'; return; }
+      renderNodes(msg.data, treeList, 0);
+      // update page-select to show current page
+      Array.from(pageSelect.options).forEach(o => { if (o.value === msg.pageId) o.selected = true; });
+    }
+
+    if (msg.type === 'error') {
+      setStatus('⚠ ' + msg.message, 'error');
+      if (pendingRequestId) {
+        sendToServer({
+          type: 'request-result',
+          requestId: pendingRequestId,
+          status: 'error',
+          detail: msg.message,
+        });
+        pendingRequestId = null;
+      }
+      btnExtract.disabled = false;
+      progressWrap.style.display = 'none';
+    }
+
+    if (msg.type === 'status') {
+      setStatus(msg.message);
+    }
+  };
+
+  // ── Init: load page list when browse tab opens first time ──────────────────
+  let pageListLoaded = false;
+  document.querySelector('nav button[data-tab="browse"]').addEventListener('click', () => {
+    if (!pageListLoaded) { loadPageList(); pageListLoaded = true; }
+  });
+</script>
+</body>
+</html>
