@@ -24,7 +24,6 @@ from services.llm import LLMService, available_models, configured_model, opencod
 from services.rag import RAGService
 from services.framework_detector import detect_framework
 from services.import_fixer import fix_imports
-from services.code_graph import build_graph, load_graph, query_graph, get_neighbours
 from services.figma_css import build_scss, build_html_skeleton
 
 # ── Plugin data store — keyed by "fileKey:nodeId" ─────────────────────────────
@@ -110,7 +109,7 @@ async def lifespan(app: FastAPI):
     yield
 
 
-app = FastAPI(title="Figma AI Service", version="1.0.0", lifespan=lifespan)
+app = FastAPI(title="Figma AI Service", version="2.2.0", lifespan=lifespan)
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
 SKILL_PATH = Path(__file__).parent.parent / "skills" / "figma-to-component" / "SKILL.md"
@@ -193,19 +192,6 @@ class ClearStorageResponse(BaseModel):
     paths: list[str]
 
 
-class ChatRequest(BaseModel):
-    message: str
-    projectPath: str = ""
-    conversation: list[str] = Field(default_factory=list)
-    figmaContext: str = ""
-    useProjectContext: bool = True
-    model: str = ""
-
-
-class ChatResponse(BaseModel):
-    message: str
-
-
 # ── Routes ────────────────────────────────────────────────────────────────────
 @app.get("/health")
 async def health():
@@ -215,7 +201,7 @@ async def health():
 
     return {
         "status": "ok",
-        "version": "2.0",
+        "version": "2.2",
         "llm_provider": "opencode",
         "opencode_available": opencode_is_available(),
         "llm": "✅ OpenCode available" if opencode_is_available() else "❌ OpenCode executable not found",
@@ -545,53 +531,6 @@ async def generate(req: GenerateRequest):
         "projectPath": req.projectPath,
     }
 
-
-@app.get("/models")
-async def models(refresh: bool = False):
-    """Return the live OpenCode model catalog and configured default."""
-    return {
-        "provider": "opencode",
-        "available": opencode_is_available(),
-        "configuredModel": configured_model(),
-        "models": available_models(refresh=refresh),
-    }
-
-
-@app.post("/chat", response_model=ChatResponse)
-async def chat(req: ChatRequest):
-    """Have a natural conversation without requiring a Figma node or file write."""
-    history = "\n".join(f"- {item}" for item in req.conversation[-8:])
-    system = (
-        "You are figma-dev, a helpful, concise software design and coding assistant. "
-        "Respond naturally to the user. Do not claim to have changed files, inspected "
-        "Figma, or run commands unless the user explicitly used a tool that did so. "
-        "If the user asks for implementation, tell them you can handle it and ask for "
-        "the desired change only when essential. Keep casual replies warm and brief."
-    )
-    user = req.message
-    if history:
-        user = f"Recent conversation:\n{history}\n\nUser: {req.message}"
-    if req.figmaContext:
-        user += f"\n\nAttached design context:\n```json\n{req.figmaContext[:12000]}\n```"
-    try:
-        response = await llm_svc.complete(
-            system,
-            user,
-            temperature=0.35,
-            max_tokens=700,
-            project_path=req.projectPath if req.useProjectContext else "",
-            model=req.model,
-        )
-    except Exception as error:
-        log.exception("Chat request failed")
-        return ChatResponse(
-            message=(
-                "I couldn't get a response from OpenCode just now. The configured model "
-                "may be unavailable or stale. Try `/model github-copilot/gpt-5.6-luna`, choose a "
-                "model from `opencode models`, then send your message again."
-            )
-        )
-    return ChatResponse(message=response.strip() or "I’m here. Tell me what you’d like to build or change.")
     try:
         code = await llm_svc.generate(
             skill, metadata, css, variables, similar, framework, project_context,
@@ -626,207 +565,15 @@ async def chat(req: ChatRequest):
     return GenerateResponse(code=code, template=template_str, styles=styles_str, framework=framework, componentName=component_name)
 
 
-# ── /fix ──────────────────────────────────────────────────────────────────────
-class FixRequest(BaseModel):
-    # Accept both naming conventions (agent sends ts/html/scss, MCP sends code/template/styles)
-    ts: str = ""
-    html: str = ""
-    scss: str = ""
-    code: str = ""           # alias for ts
-    template: str = ""       # alias for html
-    styles: str = ""         # alias for scss
-    errors: str = ""
-    framework: str = "angular"
-    projectPath: str = ""
-    model: str = ""
-
-
-class FixResponse(BaseModel):
-    code: str
-    template: str = ""
-    styles: str = ""
-    fixed: bool = True
-
-
-@app.post("/fix", response_model=FixResponse)
-async def fix_component(req: FixRequest):
-    # Normalise field names
-    ts_in   = req.ts or req.code
-    html_in = req.html or req.template
-    scss_in = req.scss or req.styles
-
-    # 1. Static import fixer (free, instant)
-    if req.framework == "angular" and ts_in:
-        ts_in = fix_imports(ts_in)
-
-    # 2. LLM fix
-    try:
-        raw = await llm_svc.fix(
-            ts_code=ts_in,
-            html_code=html_in,
-            scss_code=scss_in,
-            errors=req.errors,
-            framework=req.framework,
-            project_path=req.projectPath,
-            model=req.model,
-        )
-    except Exception as e:
-        log.exception("LLM fix failed")
-        raise HTTPException(status_code=500, detail=f"LLM error: {e}")
-
-    template_str = html_in
-    styles_str = scss_in
-    try:
-        envelope = json.loads(raw)
-        if envelope.get("__angular3__"):
-            ts_in = envelope.get("ts", ts_in)
-            template_str = envelope.get("html", template_str)
-            styles_str = envelope.get("scss", styles_str)
-    except Exception:
-        if req.framework != "angular":
-            ts_in = raw
-
-    if req.framework == "angular" and ts_in:
-        ts_in = fix_imports(ts_in)
-
-    return FixResponse(code=ts_in, template=template_str, styles=styles_str)
-
-
-# ── /spec ─────────────────────────────────────────────────────────────────────
-class SpecRequest(BaseModel):
-    ts: str
-    html: str = ""   # template source — used to write tests that match real elements
-    componentName: str
-    framework: str = "angular"
-    projectPath: str = ""
-    model: str = ""
-
-
-class SpecResponse(BaseModel):
-    spec: str
-
-
-@app.post("/spec", response_model=SpecResponse)
-async def generate_spec(req: SpecRequest):
-    # Summarise which @Input fields exist
-    inputs = re.findall(r"@Input\(\)[^;]*?\s+(\w+)\s*[!?:]", req.ts)
-    outputs = re.findall(r"@Output\(\)[^;]*?\s+(\w+)\s*[!?:]", req.ts)
-
-    # Detect pure content-projection component (template is only <ng-content>)
-    html_stripped = req.html.strip()
-    is_projection = bool(re.fullmatch(r'<ng-content[^/]*/?>|<ng-content>\s*</ng-content>', html_stripped))
-
-    system = (
-        f"You are a senior {req.framework} test engineer. Write a meaningful Jasmine/TestBed spec file.\n"
-        "RULES:\n"
-        "- Only test elements that ACTUALLY EXIST in the template provided.\n"
-        "- Do NOT invent class names, selectors, or methods that are not in the source.\n"
-        "- If the template is just <ng-content>, test content projection instead of querying invented elements.\n"
-        "- Do NOT include <think> blocks or prose — output ONLY a single fenced ```typescript code block."
-    )
-    projection_hint = (
-        "The template is a content-projection wrapper (<ng-content/>). "
-        "Test that projected content appears in the host element."
-        if is_projection else ""
-    )
-    inputs_hint = f"@Input properties: {inputs}" if inputs else "No @Input properties."
-    outputs_hint = f"@Output properties: {outputs}" if outputs else "No @Output properties."
-
-    user = (
-        f"Component: {req.componentName}\n\n"
-        f"### .component.ts\n```typescript\n{req.ts[:2000]}\n```\n\n"
-        f"### .component.html\n```html\n{req.html[:1000]}\n```\n\n"
-        f"{inputs_hint}\n{outputs_hint}\n{projection_hint}\n\n"
-        "Write the full spec file now. Only a single ```typescript block, nothing else."
-    )
-    try:
-        raw = await llm_svc.complete(
-            system,
-            user,
-            temperature=0.1,
-            max_tokens=2048,
-            project_path=req.projectPath,
-            model=req.model,
-        )
-        spec_raw = raw or ""
-        # Strip <think> blocks from reasoning models (qwen3, deepseek-r1, etc.)
-        spec_raw = re.sub(r"<think>[\s\S]*?</think>", "", spec_raw, flags=re.IGNORECASE).strip()
-        m = re.search(r"```(?:typescript|ts)?\s*\n([\s\S]*?)```", spec_raw)
-        spec = m.group(1).strip() if m else spec_raw.strip()
-    except Exception as e:
-        log.exception("Spec generation failed")
-        raise HTTPException(status_code=500, detail=f"LLM error: {e}")
-
-    return SpecResponse(spec=spec)
-
-
-class ScaffoldRequest(BaseModel):
-    appName: str
-    framework: str  # "angular" | "react" | "vue"
-    targetDir: str = ""
-
-
-@app.post("/scaffold")
-def scaffold(req: ScaffoldRequest):
-    import subprocess, shlex, os
-    target = req.targetDir or os.getcwd()
-    cmds = {
-        "angular": f"npx @angular/cli@latest new {req.appName} --routing=false --style=scss --standalone --skip-git",
-        "react":   f"npx create-react-app {req.appName} --template typescript",
-        "vue":     f"npx create-vue@latest {req.appName} --typescript",
+@app.get("/models")
+async def models(refresh: bool = False):
+    """Return the live OpenCode model catalog and configured default."""
+    return {
+        "provider": "opencode",
+        "available": opencode_is_available(),
+        "configuredModel": configured_model(),
+        "models": available_models(refresh=refresh),
     }
-    cmd = cmds.get(req.framework)
-    if not cmd:
-        raise HTTPException(status_code=400, detail=f"Unknown framework: {req.framework}")
-    try:
-        subprocess.run(shlex.split(cmd), cwd=target, check=True, timeout=300)
-        return {"message": f"{req.framework} app '{req.appName}' created.", "projectPath": f"{target}/{req.appName}"}
-    except subprocess.CalledProcessError as e:
-        raise HTTPException(status_code=500, detail=str(e))
-
-
-# ── /code-graph ───────────────────────────────────────────────────────────────
-class GraphBuildRequest(BaseModel):
-    projectPath: str
-    rebuild: bool = False
-
-
-class GraphQueryRequest(BaseModel):
-    projectPath: str
-    query: str
-    selector: str = ""   # optional — get neighbours for a specific selector
-
-
-@app.post("/code-graph/build")
-def code_graph_build(req: GraphBuildRequest):
-    """Parse the codebase into a graph index and save to .figma_dev_graph.json."""
-    try:
-        graph = load_graph(req.projectPath, rebuild=req.rebuild)
-        return {
-            "stats": graph.get("stats", {}),
-            "built_at": graph.get("built_at"),
-            "project_path": graph.get("project_path"),
-        }
-    except Exception as e:
-        log.exception("code-graph build failed")
-        raise HTTPException(status_code=500, detail=str(e))
-
-
-@app.post("/code-graph/query")
-def code_graph_query(req: GraphQueryRequest):
-    """Query the graph by keyword — returns matching components/modules/services."""
-    try:
-        graph = load_graph(req.projectPath)
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Graph load error: {e}")
-
-    result: dict = {}
-    if req.selector:
-        result["neighbours"] = get_neighbours(graph, req.selector)
-    if req.query:
-        result["matches"] = query_graph(graph, req.query)
-    result["stats"] = graph.get("stats", {})
-    return result
 
 
 # ── /task ─────────────────────────────────────────────────────────────────────

@@ -19,6 +19,7 @@ ai-service/.plugin_store.json
 ai-service/.chromadb/
 
 # Python cache
+ai-service/.venv/
 __pycache__/
 *.pyc
 *.pyo

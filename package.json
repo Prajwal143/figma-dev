@@ -1,18 +1,12 @@
 {
   "name": "figma-dev",
-  "version": "2.0.0",
-  "description": "Figma design to production UI/code artifacts — MCP server + Figma plugin + CLI",
-  "bin": {
-    "figma-dev": "scripts/run-agent.js"
-  },
+  "version": "2.2.0",
+  "description": "Figma design to production UI/code artifacts — Figma plugin + FastAPI + MCP server",
   "scripts": {
-    "build:cli": "node scripts/build-cli.js",
     "build:plugin": "node scripts/build-plugin.js",
     "build:ai": "node scripts/run-python.js -m pip install -r requirements.txt",
     "start:ai": "node scripts/run-python.js -m uvicorn main:app --port 8000",
-    "agent": "node scripts/run-agent.js",
-    "cli": "node scripts/run-agent.js",
-    "build": "npm run build:cli && npm run build:plugin && npm run build:ai",
+    "build": "npm run build:plugin && npm run build:ai",
     "start": "npm run build && npm run start:ai"
   },
   "devDependencies": {

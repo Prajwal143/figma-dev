@@ -998,11 +998,11 @@ def generate_component(
     model: str = "",
 ) -> str:
     """
-    [STANDALONE CLI ONLY — do NOT call this in VS Code agent mode]
-    Generate production-ready component code from a Figma node via the FastAPI LLM.
+    Generate production-ready component code from a Figma node via the FastAPI LLM (OpenCode).
 
-    In host-agent mode, write the component code yourself (STEP 3).
-    This tool exists only for the standalone CLI agent (agent.py) and HTTP clients.
+    Returns the generated .ts/.html/.scss — writes nothing to disk. The calling
+    host reviews the code (review_design_match / review_code_quality) and then
+    writes it with write_component_files(), or edits it itself.
 
     Args:
         node_id:        Node ID (e.g. '16-13').
@@ -1817,12 +1817,13 @@ def run_coding_task(
     model: str = "",
 ) -> str:
     """
-    [STANDALONE CLI ONLY — do NOT call this in VS Code agent mode]
-    Execute any Angular/React coding task via the FastAPI LLM.
+    Execute any Angular/React coding task via the FastAPI LLM (OpenCode).
 
-    In host-agent mode, write the code yourself — read the relevant
-    files with get_existing_component/get_component_context, then emit the changes directly.
-    This tool exists only for the standalone CLI agent (agent.py) and HTTP clients.
+    Returns file operations with action "create"/"modify" — writes nothing to
+    disk. Apply the returned operations with write_component_files() or your
+    own file tools. For simple edits you may prefer to read the relevant files
+    with get_existing_component/get_component_context and emit the changes
+    directly.
 
     Args:
         task:           Natural-language description of what to build or change.

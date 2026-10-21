@@ -58,6 +58,10 @@ def _opencode_command_prefix() -> list[str]:
             "--",
             os.getenv("OPENCODE_WSL_BIN", "/root/.opencode/bin/opencode"),
         ]
+    if os.name == "nt" and Path(executable).suffix.lower() in {".cmd", ".bat"}:
+        # .cmd/.bat shims (npm installs) cannot be spawned directly on Windows —
+        # route them through cmd.exe.
+        return ["cmd.exe", "/d", "/c", executable]
     return [executable]
 
 
@@ -159,6 +163,27 @@ def _available_opencode_models() -> list[str]:
             timeout=20,
             check=False,
         )
+        models = []
+        for line in result.stdout.splitlines():
+            value = line.strip()
+            if "/" in value and not value.startswith(("[", "{")):
+                models.append(value)
+        if result.returncode != 0 or not models:
+            # Newer OpenCode builds dropped --pure (they print usage instead).
+            result = subprocess.run(
+                [*command_prefix, "models"],
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=20,
+                check=False,
+            )
+            models = []
+            for line in result.stdout.splitlines():
+                value = line.strip()
+                if "/" in value and not value.startswith(("[", "{")):
+                    models.append(value)
     except (OSError, subprocess.TimeoutExpired):
         return []
 
@@ -324,8 +349,6 @@ class LLMService:
             "run",
             "--format",
             "json",
-            "--pure",
-            "--auto",
             "--agent",
             os.getenv("OPENCODE_AGENT", "plan"),
         ]
@@ -336,8 +359,6 @@ class LLMService:
             command.extend(["--model", selected_model])
         if session_id:
             command.extend(["--session", session_id])
-        if project_path and os.path.isdir(project_path):
-            command.extend(["--dir", _opencode_path(project_path)])
 
         try:
             timeout = max(30, int(os.getenv("OPENCODE_TIMEOUT", "300")))
@@ -367,25 +388,49 @@ class LLMService:
                     prompt_file = handle.name
             except OSError as error:
                 raise RuntimeError(f"Could not create the OpenCode prompt attachment: {error}") from error
-            command.extend([
+            tail_args = [
                 "--file",
                 _opencode_path(prompt_file),
                 "Use the attached prompt as the complete task. Return only the requested output.",
-            ])
+            ]
         else:
-            command.append(prompt)
+            tail_args = [prompt]
+
+        # Operate on the project by running inside it — newer OpenCode builds
+        # no longer accept a --dir flag.
+        cwd = project_path if os.path.isdir(project_path) else None
+
+        # Some OpenCode builds accept --pure/--auto; when the installed binary
+        # does not recognize them, retry with the portable flag set.
+        variants = [
+            [*command, "--pure", "--auto", *tail_args],
+            [*command, *tail_args],
+        ]
+        result = None
         try:
-            result = await asyncio.to_thread(
-                subprocess.run,
-                command,
-                input=None,
-                capture_output=True,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
-                timeout=timeout,
-                check=False,
-            )
+            for index, variant_command in enumerate(variants):
+                result = await asyncio.to_thread(
+                    subprocess.run,
+                    variant_command,
+                    input=None,
+                    capture_output=True,
+                    text=True,
+                    encoding="utf-8",
+                    errors="replace",
+                    timeout=timeout,
+                    check=False,
+                    cwd=cwd,
+                )
+                if result.returncode == 0 or index == len(variants) - 1:
+                    break
+                lowered = result.stderr.lower()
+                if (
+                    "--pure" not in lowered
+                    and "--auto" not in lowered
+                    and "unrecognized" not in lowered
+                    and "unknown" not in lowered
+                ):
+                    break  # failure unrelated to the compatibility flags
         except subprocess.TimeoutExpired as error:
             raise RuntimeError(
                 f"OpenCode timed out after {timeout}s. Increase OPENCODE_TIMEOUT for large designs."

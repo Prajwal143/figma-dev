@@ -93,8 +93,9 @@ class OpenCodeBackendTests(unittest.TestCase):
             "run",
             "--format",
             "json",
-            "--pure",
+            "--agent",
         ])
+        self.assertIn("--pure", calls["command"])
         self.assertIn("--auto", calls["command"])
         self.assertIn("--agent", calls["command"])
         self.assertIn("--model", calls["command"])

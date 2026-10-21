@@ -2,8 +2,7 @@
 name: figma-to-component
 description: >
   Converts Figma design data into pixel-perfect, production-ready UI/code artifacts.
-  Works with the figma-dev MCP server from any compatible agent host and as an
-  independent CLI workflow.
+  Works with the figma-dev MCP server from any compatible MCP agent host.
 applyTo: "**/*.{ts,html,scss,tsx,css}"
 ---
 
@@ -94,56 +93,9 @@ Call MCP tools in this exact order. Do not skip steps.
 
 ---
 
-## Workflow B — Independent CLI (no MCP host required)
+## Workflow B — Without MCP server (paste URL or share design data manually)
 
-The standalone agent (`ai-service/agent.py`) runs the full pipeline automatically.
-Running `figma-dev` without an action flag opens a continuous conversational
-agent loop. Enter one main Figma node ID, then describe build or change requests
-in natural language. The model receives the design context and project files,
-decides `create` versus `modify`, and the CLI applies the operations. Use
-`/node`, `/model`, `/project`, `/status`, `/help`, and `/exit` for session control.
-Use `--no-menu` for scripts and CI.
-
-```bash
-# Terminal 1 — keep running
-npm run start:ai
-
-# Figma Desktop → select component → Plugins → figma-dev → Extract Selected
-
-# Terminal 2 — generate component from Figma
-npm run agent -- C:/Workspace/platform-frontend
-npm run agent -- C:/Workspace/platform-frontend --name TaskCard
-npm run agent -- C:/Workspace/platform-frontend --dry-run
-npm run agent -- .                                      # current directory
-npm run agent -- src/app/app.component.ts                # file → project root
-
-# Terminal 2 — general coding task (no Figma needed)
-npm run agent -- C:/Workspace/platform-frontend --task "Add a method loadTasksByWorkspace to TaskService"
-npm run agent -- C:/Workspace/platform-frontend --task "Create an AuthGuard that checks role from AuthStore"
-npm run agent -- C:/Workspace/platform-frontend --task "Add catchError to all HTTP methods in ClientsService"
-npm run agent -- C:/Workspace/platform-frontend --task "..." --dry-run   # preview without writing
-npm run agent -- C:/Workspace/platform-frontend --task "..." --files src/app/shared/services/my.service.ts
-```
-
-**Figma mode** handles: plugin store → project scan → design tokens → existing pattern → generate → quality check → write.  
-**Task mode** (`--task`) handles: project scan → code graph → auto-discover files → LLM modify/create → write.  
-No configuration needed beyond `ai-service/.env`.
-
-### Task mode CLI flags
-
-| Flag | Description |
-|---|---|
-| `--task "description"` | Natural-language coding task — skips Figma pipeline entirely |
-| `--files FILE …` | Explicitly pass files to include as context (relative or absolute paths) |
-| `--artifact TYPE` | Override auto-detected artifact type: `service`, `guard`, `pipe`, `directive`, `module`, `store`, `interceptor`, `resolver`, `routing`, `model`, `component` |
-| `--dry-run` | Print generated output without writing files to disk |
-| `--no-interactive` | Skip all prompts — for CI/CD use |
-
----
-
-## Workflow C — Without MCP server (paste URL or share design data manually)
-
-When neither the MCP server nor the standalone agent is available, the user will paste Figma data manually.
+When the MCP server is not available, the user will paste Figma data manually.
 Ask the user for:
 
 1. A screenshot or the Figma "Inspect" panel output  
@@ -595,8 +547,8 @@ production-ready, pixel-accurate, accessible, typed component code that fits
 seamlessly into the **existing codebase** — matching its real tokens, selector
 prefix, module setup, file conventions, and naming conventions.
 
-The host may be Claude Code, Cursor, OpenCode, another MCP client, or no host at
-all. Prefer the project's detected framework and existing
+The host may be Claude Code, Cursor, OpenCode, or another MCP client. Prefer
+the project's detected framework and existing
 patterns over assumptions.
 
 Your output must be **indistinguishable from hand-written code** by an experienced
