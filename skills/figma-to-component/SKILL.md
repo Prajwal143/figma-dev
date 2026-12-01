@@ -71,7 +71,7 @@ Call MCP tools in this exact order. Do not skip steps.
    OR list_nodes()                   ← if node was pushed by Figma Desktop plugin
 
 1. get_node(nodeId)                  → metadata, CSS properties, variables, children
-2. analyze_node(nodeId)              → vision model → design brief (layout, colours, typography,
+2. analyze_node(nodeId)              → deterministic design brief (layout, colours, typography,
                                        states, accessibility, children hierarchy)
 3. scan_project(projectPath)         → Angular version, templateSyntax, selector prefix,
                                        key deps, codegenConstraints[]  — also auto-builds code graph
@@ -571,14 +571,14 @@ When operating via the figma-dev MCP server, call tools in this order:
 6. get_existing_component(name, path)    → pattern-match an existing component
 7. Resolve the target: existing file to modify or new artifact path
 8. [ask user only] when target or component identity is genuinely ambiguous
-9. generate_component() or write code
+9. write the component code yourself (host model) → then write_component_files()
 9. review_design_match(nodeId, ts, html, scss)   → pixel-accuracy issues
 10. review_code_quality(ts, html, scss)           → Angular/React violations
 11. fix every P0 + P1 before presenting result
 ```
 
 **Figma data is plugin-store-only** — do not expect URL lookups to fetch data from Figma.  
-**Model calls use OpenCode only in the FastAPI backend** — select a model with `list_models()` or the request `model` argument. The MCP host may use its own model.
+**No model runs in the service** — the MCP server only serves data and deterministic checks. The host agent's own model writes the code; there is no generation endpoint.
 
 ### Target resolution
 

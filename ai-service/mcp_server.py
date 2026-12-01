@@ -1,8 +1,11 @@
 """
 figma-dev MCP server — Figma plugin store + codebase context for any MCP host.
 
-Tools (call in this order):
-  0. list_models()                   — inspect OpenCode model IDs
+This server is data-only: it never calls a model and never generates code.
+The host agent reads design + project context from these tools and writes the
+code itself.
+
+The server exposes 26 tools. The core build workflow uses them in this order:
   1. clear_storage(target, confirm)  — guarded local cleanup
   2. get_figma_data(url)             — resolve a previously extracted node
   3. list_nodes()                    — discover what was extracted from Figma
@@ -11,21 +14,18 @@ Tools (call in this order):
   6. get_existing_component(n, path) — read an existing component for pattern matching
   7. get_design_tokens(path)         — extract CSS/SCSS tokens already in the project
   -- Code graph tools (use INSTEAD of broad file searches) --
-  3b. build_code_graph(path)         — index full codebase as graph (auto-called by scan_project)
-  3c. query_code_graph(path, query)  — find components/modules/services by name (~70% fewer tokens)
-  3d. get_component_context(sel, path) — get exact files to read for a component (3-6 files max)
-  -- Generation and review tools --
-  24. generate_component(id, model?) — OpenCode → component artifacts
-  25. run_coding_task(task, model?)   — create/modify arbitrary project files
-  26. review_design_match(id, ...)    — compare code against Figma metadata
-  27. review_code_quality(...)        — check framework best-practice violations
-  28. write_component_files(...)      — write generated code to disk
+  8. build_code_graph(path)         — index full codebase as graph (auto-called by scan_project)
+  9. query_code_graph(path, query)  — find components/modules/services by name (~70% fewer tokens)
+  10. get_component_context(sel, path) — get exact files to read for a component (3-6 files max)
+  -- Review and write tools (rule-based, no model) --
+  11. review_design_match(id, ...)    — compare code against Figma metadata
+  12. review_code_quality(...)        — check framework best-practice violations
+  13. write_component_files(...)      — write host-authored code to disk
 
-Run via .vscode/mcp.json (stdio transport).
+Run via .vscode/mcp.json or opencode.jsonc (stdio transport).
 """
 
 import json
-import sys
 import os
 import re
 import base64
@@ -53,14 +53,15 @@ except ModuleNotFoundError:
 mcp = FastMCP(
     name="figma-dev",
     instructions=(
-        "You are an autonomous framework-aware engineer. When the user says "
-        "'build', 'create', 'generate', or 'extract' a component — execute the FULL "
-        "workflow below WITHOUT asking for confirmation between steps. "
-        "Only stop to ask a question if a piece of information is genuinely missing "
-        "(e.g. no nodes in store AND no Figma URL provided).\n\n"
+        "This server exposes Figma design data and codebase context. It does NOT "
+        "call any model and does NOT generate code — you, the host agent, write the "
+        "code. When the user says 'build', 'create', 'generate', or 'extract' a "
+        "component, run the full workflow below WITHOUT asking for confirmation "
+        "between steps. Only stop to ask a question if a piece of information is "
+        "genuinely missing (e.g. no nodes in store AND no Figma URL provided).\n\n"
 
         "═══════════════════════════════════════════════════════\n"
-        "AUTONOMOUS WORKFLOW — run every step, in order, silently\n"
+        "WORKFLOW — run every step, in order, silently\n"
         "═══════════════════════════════════════════════════════\n\n"
 
         "STEP 1 — DISCOVER FIGMA DATA\n"
@@ -78,13 +79,11 @@ mcp = FastMCP(
         "  d. Call get_design_tokens(projectPath) — get real CSS vars.\n"
         "  e. Call get_existing_component(name, projectPath) — read 1 similar component for patterns.\n\n"
 
-        "STEP 3 — GENERATE (write code YOURSELF when the host model can edit files)\n"
-        "  a. Using ALL context from steps 1-2, write the .ts + .html + .scss yourself.\n"
+        "STEP 3 — WRITE THE CODE YOURSELF\n"
+        "  a. Using ALL context from steps 1-2, write the .ts + .html + .scss (or .tsx/.vue) yourself.\n"
         "  b. Apply project constraints: selector prefix, Angular version syntax, i18n, MobX, tokens.\n"
         "  c. Never invent CSS values or token names — use only what came from the tools.\n"
-        "  d. In OpenCode host mode, use the selected host model and edit files directly.\n"
-        "     Use generate_component()/run_coding_task() only when the user explicitly requests\n"
-        "     the standalone FastAPI generation backend.\n\n"
+        "  d. There is no generation tool to delegate to; author the code in the host session.\n\n"
 
         "STEP 4 — REVIEW AND FIX\n"
         "  a. Call review_design_match(nodeId, ts, html, scss) — fix all P0/P1 pixel issues.\n"
@@ -105,7 +104,7 @@ mcp = FastMCP(
         "- Match the detected framework and existing project conventions.\n"
         "- Angular: emit .ts + .html + .scss when the project uses external templates. Always include ARIA and OnPush.\n"
         "- Match the template syntax detected by scan_project (*ngIf vs @if).\n"
-        "- generate_component and run_coding_task are standalone helpers; in host-agent mode prefer direct code writing.\n"
+        "- review_design_match / review_code_quality are deterministic rule checks, not model calls.\n"
         "- Only stop and ask the user when: no Figma data found, ambiguous component name, or a P0 issue requires a design decision."
     ),
 )
@@ -152,25 +151,15 @@ def _post(path: str, body: dict) -> dict:
 
 
 @mcp.tool()
-def list_models(refresh: bool = False) -> str:
-    """List model IDs available through the local OpenCode installation."""
-    try:
-        result = _get(f"/models?refresh={'true' if refresh else 'false'}")
-        return json.dumps(result, indent=2)
-    except RuntimeError as error:
-        return f"list_models failed: {error}"
-
-
-@mcp.tool()
 def clear_storage(target: str = "plugin_store", confirm: bool = False) -> str:
-    """Clear local Figma/RAG storage; requires explicit confirm=true."""
+    """Clear the local Figma plugin store; requires explicit confirm=true."""
     if not confirm:
         return (
             "Nothing was deleted. This destructive operation requires confirm=true. "
-            "Use target=plugin_store, target=rag, or target=all."
+            "Use target=plugin_store (or all)."
         )
-    if target not in {"plugin_store", "rag", "all"}:
-        return "clear_storage failed: target must be plugin_store, rag, or all."
+    if target not in {"plugin_store", "all"}:
+        return "clear_storage failed: target must be plugin_store or all."
     try:
         result = _post("/storage/clear", {"target": target, "confirm": True})
         return json.dumps(result, indent=2)
@@ -237,17 +226,6 @@ def _decode_data_uri(value: str) -> tuple[str, bytes]:
     return match.group(1), base64.b64decode(match.group(2))
 
 
-def _parse_json_response(value: str | dict | list) -> dict | list:
-    """Parse a tool response while preserving useful FastAPI error text."""
-    if isinstance(value, (dict, list)):
-        return value
-    try:
-        parsed = json.loads(value)
-    except (TypeError, json.JSONDecodeError):
-        return {"text": str(value)}
-    return parsed
-
-
 def _normalise_project_path(project_path: str) -> Path:
     """Resolve an MCP path consistently, including the current workspace."""
     raw = os.path.expandvars(os.path.expanduser((project_path or os.getcwd()).strip()))
@@ -255,17 +233,6 @@ def _normalise_project_path(project_path: str) -> Path:
     if not path.is_absolute():
         path = Path.cwd() / path
     return path.resolve()
-
-
-def _read_project_file(path: Path, root: Path, limit: int = 6000) -> str:
-    """Read a project file for context without allowing an arbitrary path leak."""
-    try:
-        resolved = path.resolve()
-        resolved.relative_to(root)
-        content = resolved.read_text(encoding="utf-8", errors="replace")
-    except (OSError, ValueError):
-        return ""
-    return content if len(content) <= limit else content[:limit] + "\n... (truncated)"
 
 
 def _find_component_file(root: Path, component_name: str) -> Path | None:
@@ -314,7 +281,7 @@ def _project_path_for_tool(project_path: str) -> str:
 
 def _simplify_node(node: dict, depth: int = 0) -> dict:
     """
-    Strip zero/default values and flatten verbose structures so the LLM
+    Strip zero/default values and flatten verbose structures so the MCP host
     receives clean, concise data. Achieves ~70% size reduction over raw export.
     """
     DROP_ZERO = {"opacity", "rotation", "x", "y", "strokeWeight",
@@ -986,83 +953,6 @@ def get_node(node_id: str, file_key: str = "") -> str:
         "hasImage": node.get("hasImage", False),
     }
     return json.dumps(summary, indent=2)
-
-
-@mcp.tool()
-def generate_component(
-    node_id: str,
-    file_key: str = "",
-    framework: str = "angular",
-    component_name: str = "",
-    project_path: str = "",
-    model: str = "",
-) -> str:
-    """
-    Generate production-ready component code from a Figma node via the FastAPI LLM (OpenCode).
-
-    Returns the generated .ts/.html/.scss — writes nothing to disk. The calling
-    host reviews the code (review_design_match / review_code_quality) and then
-    writes it with write_component_files(), or edits it itself.
-
-    Args:
-        node_id:        Node ID (e.g. '16-13').
-        file_key:       Figma file key — optional.
-        framework:      'angular' (default), 'react', or 'vue'.
-        component_name: Override the generated component name (optional).
-    """
-    try:
-        node = _get(
-            f"/nodes/{quote(node_id, safe=':')}"
-            + (f"?file_key={quote(file_key, safe='')}" if file_key else "")
-        )
-    except RuntimeError as e:
-        return f"Node '{node_id}' not found: {e}. Call list_nodes() first."
-
-    key = node.get("storeKey", node_id)
-    parts = key.split(":", 1)
-    fk  = file_key or parts[0]
-    nid = node_id.replace("-", ":") if ":" not in node_id else node_id
-
-    body: dict = {
-        "fileKey": fk,
-        "nodeId": nid,
-        "framework": framework,
-        "projectPath": project_path,
-        "model": model,
-    }
-    if component_name:
-        body["componentName"] = component_name
-
-    project_path = _project_path_for_tool(project_path)
-    if project_path:
-        scan = _parse_json_response(scan_project(project_path))
-        if isinstance(scan, dict):
-            body.update({
-                "projectConstraints": scan.get("codegenConstraints", []),
-                "selectorPrefix": scan.get("selectorPrefix", "app"),
-                "templateSyntax": scan.get("templateSyntax", "legacy"),
-            })
-        body["designTokens"] = get_design_tokens(project_path)
-        if component_name:
-            body["existingComponent"] = get_existing_component(component_name, project_path)
-
-    try:
-        result_data = _post("/generate", body)
-        if framework.lower() == "angular" and isinstance(result_data, dict):
-            name = component_name or result_data.get("componentName", "component")
-            blocks = [
-                ("ts", "typescript", result_data.get("code", "")),
-                ("html", "html", result_data.get("template", "")),
-                ("scss", "scss", result_data.get("styles", "")),
-            ]
-            return "\n\n".join(
-                f"### {name}.{extension}\n```{language}\n{source}\n```"
-                for extension, language, source in blocks
-                if source
-            )
-        return str(result_data.get("code", result_data))
-    except RuntimeError as e:
-        return str(e)
 
 
 @mcp.tool()
@@ -1805,102 +1695,6 @@ def review_code_quality(code_ts: str, code_html: str, code_scss: str,
     if p2:
         out.append("🟡 MEDIUM (consider fixing):\n" + "\n".join(p2))
     return "\n\n".join(out)
-
-
-@mcp.tool()
-def run_coding_task(
-    task: str,
-    project_path: str = "",
-    artifact_type: str = "",
-    existing_files: list[str] | None = None,
-    framework: str = "angular",
-    model: str = "",
-) -> str:
-    """
-    Execute any Angular/React coding task via the FastAPI LLM (OpenCode).
-
-    Returns file operations with action "create"/"modify" — writes nothing to
-    disk. Apply the returned operations with write_component_files() or your
-    own file tools. For simple edits you may prefer to read the relevant files
-    with get_existing_component/get_component_context and emit the changes
-    directly.
-
-    Args:
-        task:           Natural-language description of what to build or change.
-                        Be specific — include class names, file names if known.
-                        Example: "Add a method loadTasksByWorkspace to TaskService"
-                        Example: "Create an AuthGuard that checks user role from AuthStore"
-        project_path:   Absolute path to the Angular/React project root.
-        artifact_type:  Optional override — auto-detected from task text if omitted.
-                        One of: component, service, guard, pipe, directive, module,
-                        model, store, resolver, interceptor, routing, any
-        existing_files: Optional list of file paths (relative to project root or absolute)
-                        to explicitly include as context for the LLM. Normally not needed
-                        since files are auto-discovered from the task text.
-        framework:      'angular' (default) or 'react'.
-
-    Returns:
-        JSON string listing all file operations:
-        [{"path": "...", "action": "create"|"modify", "content": "..."}]
-        Returns an error string on failure.
-    """
-    import json as _json
-
-    project_path = project_path or _infer_project_path()
-    project_root = _normalise_project_path(project_path)
-    project_path = str(project_root)
-    scan = _parse_json_response(scan_project(project_path)) if project_path else {}
-    if not isinstance(scan, dict):
-        scan = {}
-    design_tokens = ""
-    try:
-        design_tokens = get_design_tokens(project_path)
-    except Exception:
-        pass
-
-    existing_pattern = ""
-    ef_payload: list[dict] = []
-    if existing_files:
-        from pathlib import Path as _Path
-        for fp in existing_files[:4]:
-            p = _Path(fp) if _Path(fp).is_absolute() else project_root / fp
-            try:
-                p = p.resolve()
-                rel = str(p.relative_to(project_root)).replace("\\", "/")
-            except (OSError, ValueError):
-                continue
-            if p.exists() and p.is_file():
-                content = p.read_text(encoding="utf-8", errors="replace")[:1800]
-                ef_payload.append({"path": rel, "content": content, "action": "modify"})
-                if not existing_pattern:
-                    existing_pattern = content[:1200]
-
-    body = {
-        "task":            task,
-        "projectPath":     project_path,
-        "framework":       framework or scan.get("framework", "angular"),
-        "artifactType":    artifact_type,
-        "selectorPrefix":  scan.get("selectorPrefix", "app"),
-        "templateSyntax":  scan.get("templateSyntax", "legacy"),
-        "designTokens":    design_tokens,
-        "constraints":     scan.get("codegenConstraints", scan.get("constraints", [])),
-        "existingPattern": existing_pattern,
-        "existingFiles":   ef_payload,
-        "model":           model,
-    }
-
-    try:
-        result = _post("/task", body)
-        files = result.get("files", [])
-        detected = result.get("artifactType", artifact_type or "any")
-        summary = f"Artifact type detected: {detected}\n{len(files)} file operation(s):\n"
-        for f in files:
-            summary += f"  {f.get('action','?').upper()}: {f.get('path','?')}\n"
-        summary += "\nFull file operations JSON:\n"
-        summary += _json.dumps(files, indent=2)
-        return summary
-    except RuntimeError as e:
-        return f"Task failed: {e}"
 
 
 @mcp.tool()

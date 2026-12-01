@@ -16,10 +16,10 @@ ai-service/.env
 
 # Runtime data
 ai-service/.plugin_store.json
-ai-service/.chromadb/
 
 # Python cache
 ai-service/.venv/
+ai-service/.venv313/
 __pycache__/
 *.pyc
 *.pyo

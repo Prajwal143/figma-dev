@@ -22,6 +22,8 @@ function findPython() {
   const configured = process.env.FIGMA_DEV_PYTHON;
   const candidates = [
     configured,
+    path.join(serviceRoot, ".venv313", "Scripts", "python.exe"),
+    path.join(serviceRoot, ".venv313", "bin", "python"),
     path.join(serviceRoot, ".venv", "Scripts", "python.exe"),
     path.join(serviceRoot, ".venv", "bin", "python"),
     process.platform === "win32" ? "py" : "python3",
@@ -40,7 +42,7 @@ function findPython() {
 const python = findPython();
 if (!python) {
   console.error(
-    "Python 3.11+ was not found. Install ai-service/.venv or set FIGMA_DEV_PYTHON to a Python executable."
+    "Python 3.11+ was not found. Install ai-service/.venv313 (or .venv) or set FIGMA_DEV_PYTHON to a Python executable."
   );
   process.exit(1);
 }

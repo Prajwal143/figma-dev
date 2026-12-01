@@ -1,17 +1,18 @@
 # VISION.md — Architecture & Design
 
-**Project:** figma-dev | **Version:** 2.2 | **Updated:** October 2026
+**Project:** figma-dev | **Version:** 2.3 | **Updated:** November 2026
 
 ---
 
 ## Purpose
 
-A local, host-neutral agentic workflow that:
+A local, host-neutral MCP workflow that:
 
 - Bridges **Figma Desktop** (plugin) with any MCP host
-- Routes model calls through the authenticated OpenCode installation
-- Generates or modifies production UI/code artifacts that match the existing codebase's framework, tokens, imports, and conventions
-- Supports any model exposed by `opencode models`, selected per request
+- Serves extracted design data, codebase context, and deterministic reviews
+- Lets the **host agent** write or modify production UI/code artifacts that match
+  the existing codebase's framework, tokens, imports, and conventions
+- Runs no model of its own — no LLM SDK, no API keys, no RAG
 
 ---
 
@@ -35,10 +36,7 @@ A local, host-neutral agentic workflow that:
 │  WebSocket /ws       ← receives plugin data, persists to store      │
 │  POST /request       ← round-trip requests to the open plugin       │
 │  GET  /nodes*        ← plugin store API (list / node / node image)  │
-│  GET  /health        ← OpenCode + ChromaDB status                   │
-│  GET  /models        ← live OpenCode model catalog                  │
-│  POST /generate      ← component generation with project context    │
-│  POST /task          ← create/modify project files                  │
+│  GET  /health        ← service + plugin store status                │
 │  POST /storage/clear ← guarded local storage clearing               │
 │                                                                     │
 │  Plugin store: .plugin_store.json  (persisted between restarts)     │
@@ -49,12 +47,12 @@ A local, host-neutral agentic workflow that:
 ┌─────────────────────────────────────────────────────────────────────┐
 │  MCP Server  mcp_server.py   (launched via .vscode/mcp.json)        │
 │                                                                     │
-│  Tools (29):                                                        │
+│  Tools (26):                                                        │
 │    Figma extraction + normalized context                            │
 │    styles + variables + screenshots                                 │
 │    project scan + tokens + code graph                               │
-│    create/modify tasks + reviews + writes                           │
-│    OpenCode model catalog + storage tools                           │
+│    deterministic reviews + file writes                              │
+│    storage tools                                                    │
 │    Works with any stdio MCP client                                  │
 └────────────────────┬────────────────────────────────────────────────┘
                      │ MCP tool calls
@@ -62,6 +60,7 @@ A local, host-neutral agentic workflow that:
        Any MCP host
        Claude / Cursor / OpenCode
        or another stdio-compatible client
+       (writes the code with its own model)
 ```
 
 ---
@@ -78,20 +77,14 @@ figma-dev/
 │   └── tsconfig.json
 │
 ├── ai-service/                 Python FastAPI — single server for everything
-│   ├── main.py                 WebSocket + all HTTP endpoints + lifespan
+│   ├── main.py                 WebSocket + HTTP endpoints + lifespan
 │   ├── run_mcp.py              Cross-platform MCP stdio launcher
-│   ├── mcp_server.py           MCP stdio server — 29 tools
-│   ├── tests/                  Pure-python unit tests (llm backend)
-│   ├── .env                    Local config (never committed)
-│   ├── .env.example            Template
+│   ├── mcp_server.py           MCP stdio server — 26 tools
+│   ├── tests/                  Pure-python unit tests
+│   ├── .env.example            Optional local config template
 │   ├── requirements.txt
 │   └── services/
-│       ├── llm.py              OpenCode execution + model catalog + project context
-│       ├── figma_css.py        Deterministic SCSS + HTML skeleton from Figma data
 │       ├── code_graph.py       Codebase graph index — navigate to exact files (~70% fewer tokens)
-│       ├── rag.py              ChromaDB few-shot retrieval
-│       ├── import_fixer.py     Angular import injection (40+ symbols)
-│       ├── framework_detector.py
 │       └── __init__.py
 │
 ├── scripts/
@@ -128,28 +121,17 @@ The plugin store is persisted to `.plugin_store.json` so server restarts don't l
 
 ---
 
-## OpenCode model selection
-
-OpenCode owns provider authentication. Use `opencode models` to list IDs.
-Set `OPENCODE_MODEL` for a default, or pass `model` to generation requests.
-The MCP host may independently choose its own reasoning model when it writes code directly.
-
----
-
 ## API endpoints
 
 | Method | Path | Description |
 |---|---|---|
-| `GET` | `/health` | Full status: OpenCode, ChromaDB, plugin store |
-| `GET` | `/models` | Current OpenCode model catalog |
-| `POST` | `/storage/clear` | Guarded clearing of plugin-store or RAG storage |
+| `GET` | `/health` | Service status + plugin store summary |
+| `POST` | `/storage/clear` | Guarded clearing of the plugin store |
 | `WS` | `/ws` | Figma plugin WebSocket connection |
 | `POST` | `/request` | Ask the open plugin for live selection / node / document extraction |
 | `GET` | `/nodes` | Plugin store summary |
 | `GET` | `/nodes/{id}` | Full node data (without base64 image) |
 | `GET` | `/nodes/{id}/image` | Cached node image as data URI |
-| `POST` | `/generate` | OpenCode component generation with injected project context |
-| `POST` | `/task` | OpenCode task generation with create/modify file operations |
 
 ---
 
@@ -171,15 +153,12 @@ npm start             # build + → http://localhost:8000
 
 ## Environment variables
 
-All in `ai-service/.env`:
+`ai-service/.env` (optional):
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `OPENCODE_MODEL` | `github-copilot/gpt-5.6-luna` | Default `provider/model`; override per request |
-| `OPENCODE_BIN` | `opencode` | OpenCode executable or full path |
-| `OPENCODE_AGENT` | `plan` | OpenCode agent used by the backend |
-| `OPENCODE_TIMEOUT` | `300` | Completion timeout in seconds |
-| `CHROMA_PATH` | `.chromadb` | ChromaDB storage path |
+| `AI_SERVICE_URL` | `http://127.0.0.1:8000` | Used by the MCP bridge |
+| `MCP_HTTP_TIMEOUT` | `360` | MCP bridge → FastAPI timeout (seconds) |
 
 Root `.env`:
 
@@ -197,7 +176,7 @@ Root `.env`:
 | `dist/` NestJS build output | No longer needed |
 | `build/` old output | Stale |
 | `bin/cli/` wrong subdirectory | Build was misconfigured — fixed |
-| `services/ollama.py` stub | Superseded by `llm.py` OpenCode CLI client |
+| `services/ollama.py` stub | Superseded by the MCP-only workflow |
 | `test_groq.py` | One-off test file |
 | NestJS deps (`@nestjs/*`, `rxjs`, `ws`, `axios`…) | All removed from `package.json` |
 
@@ -210,3 +189,16 @@ Root `.env`:
 | `/fix`, `/spec`, `/scaffold`, `/code-graph/*` endpoints | Only used by the standalone agent; MCP tools run the code graph in-process |
 | `scripts/run-agent.js`, `scripts/build-cli.js`, `bin/figma-dev.js` | CLI launchers |
 | `_patch_agent.py` | One-shot migration artifact, already applied |
+
+## What was removed (v2.2 → v2.3)
+
+| Removed | Reason |
+|---|---|
+| `services/llm.py` (OpenCode CLI client) | The service no longer calls a model |
+| `services/rag.py` + ChromaDB dependency | No RAG; no embeddings/onnxruntime |
+| `services/figma_css.py`, `import_fixer.py`, `framework_detector.py` | Only used by generation |
+| `POST /generate`, `POST /task`, `GET /models` | Generation endpoints |
+| MCP tools `generate_component`, `run_coding_task`, `list_models` | Host writes code itself |
+| `OPENCODE_*` / `CHROMA_PATH` env vars | No model backend or RAG |
+| `python-multipart` dependency | Unused |
+| `tests/test_opencode_backend.py` | Tested the removed LLM backend |

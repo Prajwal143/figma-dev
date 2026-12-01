@@ -3,10 +3,8 @@ from pathlib import Path
 from dotenv import load_dotenv
 import asyncio
 import json
-import re
 import logging
 import uuid
-import os
 
 logging.basicConfig(
     level=logging.INFO,
@@ -20,11 +18,6 @@ load_dotenv(Path(__file__).parent / ".env")
 from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
 from pydantic import BaseModel, Field
 
-from services.llm import LLMService, available_models, configured_model, opencode_is_available
-from services.rag import RAGService
-from services.framework_detector import detect_framework
-from services.import_fixer import fix_imports
-from services.figma_css import build_scss, build_html_skeleton
 
 # ── Plugin data store — keyed by "fileKey:nodeId" ─────────────────────────────
 # Populated by the Figma plugin over WebSocket; persisted to disk so server
@@ -83,104 +76,15 @@ def _find_stored_node(node_id: str, file_key: str = "") -> tuple[str | None, dic
     return None, None
 
 
-def _resolve_node(file_key: str, node_id: str) -> dict:
-    """Resolve a node from the locally persisted Figma plugin store."""
-    _, plugin_data = _find_stored_node(node_id, file_key)
-    if plugin_data:
-        return plugin_data
-    raise RuntimeError(
-        f"Node '{node_id}' is not in the local plugin store. "
-        "Open Figma Desktop, run the figma-dev plugin, select the node, "
-        "and extract it before retrying."
-    )
-
-
-# ── Singletons ────────────────────────────────────────────────────────────────
-llm_svc: LLMService
-rag_svc: RAGService
-
-
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    global llm_svc, rag_svc
     _load_store()
-    llm_svc = LLMService()
-    rag_svc = RAGService()
     yield
 
 
-app = FastAPI(title="Figma AI Service", version="2.2.0", lifespan=lifespan)
-
-# ── Helpers ───────────────────────────────────────────────────────────────────
-SKILL_PATH = Path(__file__).parent.parent / "skills" / "figma-to-component" / "SKILL.md"
-
-
-def load_skill(framework: str) -> str:
-    if framework == "angular":
-        return """You are a SENIOR Angular engineer. Your job:
-1. Write the complete TypeScript @Component class
-2. Enhance the provided HTML template with Angular directives and bindings
-
-OUTPUT FORMAT — exactly THREE fenced code blocks in this order:
-```typescript   ← complete .component.ts with imports, @Component, class
-```html          ← the provided HTML template with *ngIf, *ngFor, [binding], (event), transloco pipe added
-```scss          ← write ONLY ":host { display: block; }" — it will be replaced automatically
-
-RULES:
-1. SELECTOR: use the prefix from Project Constraints (e.g. plm-body, not app-body)
-2. TEMPLATE SYNTAX: obey strictly — *ngIf/*ngFor OR @if/@for as specified
-3. OnPush: always ChangeDetectionStrategy.OnPush
-4. IMPORTS: include NgIf, NgFor, NgClass, AsyncPipe, CommonModule etc. for each directive used
-5. STATE: MobX only if constrained — do NOT add BehaviorSubject/NgRx/signals unless asked
-6. I18N: use {{ 'key' | transloco }} for ALL visible text, import TranslocoModule
-7. UI LIB: use tm-button, tm-icon etc. from @toppanmerrill/tm-ui if constrained
-8. ARIA: aria-label, role, aria-disabled on interactive elements
-9. NO PLACEHOLDERS: no TODO, no ellipsis, no empty blocks
-10. SUBSCRIPTIONS: takeUntilDestroyed(this.destroyRef) on every Observable
-11. NGFOR HINTS: where the HTML has <!-- TODO: *ngFor="..." -->, apply the directive to the element below it
-12. TEXT BINDINGS: wrap all placeholder text in transloco pipe: {{ 'key' | transloco }}
-
-Match the Existing Component Pattern import/decorator style EXACTLY."""
-    return (
-        f"You are a senior {framework} developer. Generate a complete, production-ready component.\n"
-        "Output ONE fenced code block only. No explanations. No placeholders. Full working code."
-    )
-
-
-def extract_component_name(metadata: str) -> str:
-    try:
-        data = json.loads(metadata)
-        raw = data.get("name", "GeneratedComponent")
-        # PascalCase from any separator
-        return re.sub(r"[^a-zA-Z0-9]", " ", raw).title().replace(" ", "")
-    except Exception:
-        return "GeneratedComponent"
-
+app = FastAPI(title="Figma MCP Service", version="2.3.0", lifespan=lifespan)
 
 # ── Schemas ───────────────────────────────────────────────────────────────────
-class GenerateRequest(BaseModel):
-    fileKey: str = ""
-    nodeId: str = ""
-    projectPath: str = ""
-    framework: str = ""  # "angular" | "react" | "" → auto-detect
-    # Rich project context — set by the standalone agent for higher quality output
-    componentName: str = ""
-    designTokens: str = ""       # JSON string of CSS custom properties
-    existingComponent: str = ""  # Source of a similar component for pattern matching
-    projectConstraints: list[str] = Field(default_factory=list)  # e.g. ["use *ngIf", "selector prefix: plm-"]
-    selectorPrefix: str = ""     # e.g. "plm"
-    templateSyntax: str = ""     # "legacy" | "control-flow"
-    model: str = ""              # optional OpenCode model ID for this request
-
-
-class GenerateResponse(BaseModel):
-    code: str          # .ts (Angular) or .tsx/.vue content
-    template: str = "" # .html (Angular only)
-    styles: str = ""   # .scss (Angular only)
-    framework: str
-    componentName: str
-
-
 class ClearStorageRequest(BaseModel):
     target: str = "plugin_store"
     confirm: bool = False
@@ -195,19 +99,10 @@ class ClearStorageResponse(BaseModel):
 # ── Routes ────────────────────────────────────────────────────────────────────
 @app.get("/health")
 async def health():
-    model     = configured_model() or "OpenCode config default"
-    chroma_ok = Path(".chromadb").exists() or Path(os.getenv("CHROMA_PATH", ".chromadb")).exists()
     store_nodes = list(_plugin_store.keys())
-
     return {
         "status": "ok",
-        "version": "2.2",
-        "llm_provider": "opencode",
-        "opencode_available": opencode_is_available(),
-        "llm": "✅ OpenCode available" if opencode_is_available() else "❌ OpenCode executable not found",
-        "model": model,
-        "available_models": available_models(),
-        "chromadb": chroma_ok,
+        "version": "2.3",
         "plugin_store": {"nodes": len(store_nodes), "keys": store_nodes[:10]},
     }
 
@@ -215,9 +110,8 @@ async def health():
 @app.post("/storage/clear", response_model=ClearStorageResponse)
 async def clear_storage(req: ClearStorageRequest):
     """Clear local storage after explicit confirmation."""
-    valid_targets = {"plugin_store", "rag", "all"}
-    if req.target not in valid_targets:
-        raise HTTPException(status_code=400, detail="target must be plugin_store, rag, or all")
+    if req.target not in {"plugin_store", "all"}:
+        raise HTTPException(status_code=400, detail="target must be plugin_store or all")
     if not req.confirm:
         raise HTTPException(status_code=400, detail="Destructive storage clearing requires confirm=true")
 
@@ -228,9 +122,6 @@ async def clear_storage(req: ClearStorageRequest):
         _plugin_store.clear()
         _save_store()
         paths.append(str(_STORE_PATH))
-    if req.target in {"rag", "all"}:
-        cleared["rag"] = rag_svc.clear()
-        paths.append(str(Path(os.getenv("CHROMA_PATH", ".chromadb")).resolve()))
     return ClearStorageResponse(target=req.target, cleared=cleared, paths=paths)
 
 
@@ -433,266 +324,6 @@ def nodes_get(node_id: str, file_key: str = ""):
     result["storeKey"] = found_key
     result["hasImage"] = bool(found_node.get("base64Image"))
     return result
-
-
-@app.post("/generate", response_model=GenerateResponse)
-async def generate(req: GenerateRequest):
-    try:
-        plugin_data = _resolve_node(req.fileKey, req.nodeId)
-    except RuntimeError as e:
-        raise HTTPException(status_code=404, detail=str(e))
-
-    metadata = plugin_data.get("metadata", "{}")
-    css = plugin_data.get("cssProperties", {})
-    variables = plugin_data.get("variables", [])
-
-    framework = req.framework or detect_framework(req.projectPath)
-
-    # Ensure metadata is always a dict
-    if isinstance(metadata, str):
-        try:
-            meta_obj = json.loads(metadata)
-        except (json.JSONDecodeError, TypeError):
-            meta_obj = {}
-    else:
-        meta_obj = metadata if isinstance(metadata, dict) else {}
-
-    # Log what we're working with
-    try:
-        node_name  = plugin_data.get("nodeName", meta_obj.get("name", "?"))
-        node_type  = meta_obj.get("type", "?")
-        children_n = len(meta_obj.get("children", []))
-        child_names = [c.get("name","?") for c in meta_obj.get("children", [])[:6]]
-        layout     = meta_obj.get("layoutMode", "none")
-        gap        = meta_obj.get("itemSpacing", 0)
-        pad        = f"{meta_obj.get('paddingTop',0)}/{meta_obj.get('paddingRight',0)}/{meta_obj.get('paddingBottom',0)}/{meta_obj.get('paddingLeft',0)}"
-        w          = meta_obj.get("width", "?")
-        h          = meta_obj.get("height", "?")
-        radius     = meta_obj.get("cornerRadius", 0)
-        font       = meta_obj.get("fontName", {})
-        font_str   = f"{font.get('family','')}/{font.get('style','')}/{meta_obj.get('fontSize','')}" if font else "-"
-        css_names  = list(css.keys())[:8]
-        var_names  = [v.get("name","?") for v in variables[:6]] if isinstance(variables, list) else []
-        rag_names  = [v.get("name","?") for v in variables[:6]] if isinstance(variables, list) else []
-    except Exception:
-        node_name = node_type = layout = gap = pad = radius = font_str = "?"
-        children_n = w = h = 0; child_names = css_names = var_names = []
-
-    log.info("━━━ Generate request ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━")
-    log.info("  Node      : '%s' (%s)", node_name, node_type)
-    log.info("  Size      : %s × %s  radius=%s", w, h, radius)
-    log.info("  Layout    : %s  gap=%s  padding=%s", layout, gap, pad)
-    log.info("  Children  : %d  %s", children_n, child_names)
-    log.info("  Typography: %s", font_str)
-    log.info("  CSS props : %d  %s", len(css), css_names)
-    log.info("  Variables : %d  %s", len(variables) if isinstance(variables, list) else 0, var_names)
-    log.info("  Framework : %s", framework)
-    log.info("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━")
-
-    similar = rag_svc.retrieve(metadata)
-    log.info("RAG       retrieved %d similar component(s)", len(similar))
-
-    # ── Deterministic SCSS + HTML skeleton from Figma data ────────────────────
-    # Build these BEFORE calling the LLM so styles are pixel-perfect from Figma.
-    # The LLM is only responsible for the TypeScript class and Angular wiring.
-    try:
-        prebuilt_scss = build_scss(
-            css_props=css,
-            meta=meta_obj,
-            design_tokens_str=req.designTokens,
-            component_name=req.componentName,
-            framework=req.framework,
-        )
-        log.info("Figma CSS  built SCSS: %d chars", len(prebuilt_scss))
-    except Exception as e:
-        log.warning("Figma CSS  SCSS build failed: %s — LLM will generate styles", e)
-        prebuilt_scss = ""
-
-    try:
-        prebuilt_html = build_html_skeleton(
-            meta=meta_obj,
-            component_name=req.componentName,
-            selector_prefix=req.selectorPrefix or "app",
-            template_syntax=req.templateSyntax or "legacy",
-        )
-        log.info("Figma HTML built skeleton: %d chars", len(prebuilt_html))
-    except Exception as e:
-        log.warning("Figma HTML skeleton failed: %s — LLM will generate HTML", e)
-        prebuilt_html = ""
-
-    skill = load_skill(framework)
-    log.info("LLM       calling %s ...", framework)
-    project_context = {
-        "designTokens": req.designTokens,
-        "existingComponent": req.existingComponent,
-        "constraints": req.projectConstraints,
-        "selectorPrefix": req.selectorPrefix,
-        "templateSyntax": req.templateSyntax,
-        "projectPath": req.projectPath,
-    }
-
-    try:
-        code = await llm_svc.generate(
-            skill, metadata, css, variables, similar, framework, project_context,
-            prebuilt_scss=prebuilt_scss,
-            prebuilt_html=prebuilt_html,
-            model=req.model,
-        )
-    except Exception as e:
-        log.exception("LLM generate failed")
-        raise HTTPException(status_code=500, detail=f"LLM error: {e}")
-    log.info("LLM       response received  len=%d chars", len(code))
-
-    # Unpack Angular 3-file envelope if present
-    template_str = ""
-    styles_str = ""
-    try:
-        envelope = json.loads(code)
-        if envelope.get("__angular3__"):
-            code = envelope.get("ts", "")
-            template_str = envelope.get("html", "")
-            styles_str = envelope.get("scss", "")
-    except Exception:
-        pass
-
-    # Auto-fix missing imports before returning
-    if framework == "angular" and code:
-        code = fix_imports(code)
-
-    component_name = req.componentName or extract_component_name(metadata)
-    rag_svc.store(metadata, code, component_name, framework)
-
-    return GenerateResponse(code=code, template=template_str, styles=styles_str, framework=framework, componentName=component_name)
-
-
-@app.get("/models")
-async def models(refresh: bool = False):
-    """Return the live OpenCode model catalog and configured default."""
-    return {
-        "provider": "opencode",
-        "available": opencode_is_available(),
-        "configuredModel": configured_model(),
-        "models": available_models(refresh=refresh),
-    }
-
-
-# ── /task ─────────────────────────────────────────────────────────────────────
-# General-purpose Angular/React coding task — generates/modifies ANY file type.
-# Not limited to components — handles services, guards, pipes, directives,
-# modules, resolvers, interceptors, stores, routing, model interfaces, etc.
-
-_ARTIFACT_KEYWORDS: dict[str, list[str]] = {
-    "service":     ["service", "svc", "http", "api", "fetch", "inject"],
-    "guard":       ["guard", "canactivate", "auth", "permission", "role"],
-    "pipe":        ["pipe", "transform", "filter", "format", "date", "currency"],
-    "directive":   ["directive", "host listener", "attribute", "structural"],
-    "module":      ["module", "ngmodule", "feature module", "lazy", "routing module"],
-    "resolver":    ["resolver", "resolve", "prefetch", "pre-fetch"],
-    "interceptor": ["interceptor", "http interceptor", "headers", "auth token", "bearer"],
-    "store":       ["store", "mobx", "observable", "action", "state"],
-    "model":       ["model", "interface", "type", "dto", "entity", "schema"],
-    "routing":     ["routing", "routes", "router", "router-outlet", "lazy load"],
-    "component":   ["component", "view", "page", "widget", "card", "modal", "dialog"],
-    "modify":      ["add", "update", "modify", "change", "edit", "fix", "extend", "patch"],
-}
-
-
-def _detect_artifact_type(task: str) -> str:
-    task_l = task.lower()
-    scores: dict[str, int] = {}
-    for atype, kws in _ARTIFACT_KEYWORDS.items():
-        scores[atype] = sum(1 for kw in kws if kw in task_l)
-    best = max(scores, key=lambda k: scores[k])
-    return best if scores[best] > 0 else "any"
-
-
-class TaskFile(BaseModel):
-    path: str
-    content: str
-    action: str = "create"   # "create" | "modify"
-
-
-class TaskRequest(BaseModel):
-    task: str                           # Natural language description of what to do
-    projectPath: str = ""
-    framework: str = "angular"
-    artifactType: str = ""              # override auto-detection
-    selectorPrefix: str = ""
-    templateSyntax: str = ""            # "legacy" | "control-flow"
-    designTokens: str = ""
-    constraints: list[str] = Field(default_factory=list)
-    existingPattern: str = ""           # source of a similar file to match style
-    existingFiles: list[TaskFile] = Field(default_factory=list)  # files to read/modify (pass full content)
-    figmaNodeId: str = ""
-    figmaFileKey: str = ""
-    figmaContext: str = ""
-    conversation: list[str] = Field(default_factory=list)
-    model: str = ""                        # optional OpenCode model ID
-
-
-class TaskResponse(BaseModel):
-    files: list[TaskFile]
-    artifactType: str
-
-
-@app.post("/task", response_model=TaskResponse)
-async def coding_task(req: TaskRequest):
-    """
-    Execute any Angular/React coding task and return file operations.
-    Handles: components, services, guards, pipes, directives, modules,
-             resolvers, interceptors, stores, routing, models, or any edit.
-    """
-    artifact_type = req.artifactType or _detect_artifact_type(req.task)
-    framework = req.framework or detect_framework(req.projectPath)
-
-    log.info("━━━ Task request ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━")
-    log.info("  Task      : %s", req.task[:120])
-    log.info("  Artifact  : %s  (framework: %s)", artifact_type, framework)
-    log.info("  Project   : %s", req.projectPath or "(not specified)")
-    log.info("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━")
-
-    project_context = {
-        "framework":      framework,
-        "selectorPrefix": req.selectorPrefix,
-        "templateSyntax": req.templateSyntax,
-        "constraints":    req.constraints,
-        "existingPattern": req.existingPattern,
-        "designTokens":   req.designTokens,
-        "figmaNodeId":    req.figmaNodeId,
-        "figmaFileKey":   req.figmaFileKey,
-        "figmaContext":   req.figmaContext,
-        "conversation":   req.conversation,
-        "projectPath":     req.projectPath,
-    }
-    existing_files = [{"path": f.path, "content": f.content} for f in req.existingFiles]
-
-    try:
-        raw_files = await llm_svc.generate_task(
-            task=req.task,
-            artifact_type=artifact_type,
-            project_context=project_context,
-            existing_files=existing_files,
-            model=req.model,
-        )
-    except Exception as e:
-        log.exception("Task generation failed")
-        raise HTTPException(status_code=500, detail=f"LLM error: {e}")
-
-    files = [
-        TaskFile(
-            path=f.get("path", "generated.ts"),
-            content=f.get("content", ""),
-            action=f.get("action", "create"),
-        )
-        for f in raw_files
-        if isinstance(f, dict) and f.get("content")
-    ]
-
-    if not files:
-        raise HTTPException(status_code=500, detail="LLM returned no file content.")
-
-    log.info("Task done  → %d file(s): %s", len(files), [f.path for f in files])
-    return TaskResponse(files=files, artifactType=artifact_type)
 
 
 if __name__ == "__main__":
