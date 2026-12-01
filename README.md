@@ -2,10 +2,11 @@
 
 > Figma → production UI/code artifacts — through any MCP host.
 
-A local Figma extraction and codebase-context layer. Use it from Claude Code,
-Cursor, OpenCode, or any other MCP client. The MCP server is **data-only**: it
-serves design data, codebase context, deterministic reviews, and a file writer.
-Your host agent writes the code with its own model.
+A local Figma extraction + codebase-context + retrieval layer. Use it from Claude
+Code, Cursor, OpenCode, or any MCP client. The MCP server is **data-only**: it
+serves design data, codebase context, deterministic reviews, a RAG store, and a
+file writer. **No LLM is called**; your host agent writes the code with its own
+model.
 
 ---
 
@@ -18,15 +19,22 @@ Figma Desktop
 figma-dev plugin  ──WebSocket──►  FastAPI server (:8000)
                                        │  stores node in .plugin_store.json
                                        ▼
-                     MCP server (mcp_server.py, stdio, 26 tools)
-                          │
-                          │  any MCP host
-                          │  Claude, Cursor, OpenCode, etc.
-                         ▼
+                     MCP server (mcp_server.py, stdio, 29 tools)
+                           │
+                           ├─ plugin store (FastAPI :8000/nodes*)
+                           ├─ codebase scan + code graph (.figma_dev_graph.json)
+                           └─ ChromaDB RAG (.chromadb, local embeddings; no LLM)
+                           │
+                           │  any MCP host
+                           ▼
                   Host writes code → write_component_files()
 ```
 
-No model backend runs inside this project — no LLM SDK, no API keys, no RAG.
+**No LLM / no generative model runs inside this project** — no LLM SDK, no API
+keys, no `/generate`. The only model used is ChromaDB's **local CPU embedding
+model** (`all-MiniLM-L6-v2`, downloaded once, no API key) for **RAG retrieval**;
+it does not generate text. Everything else is deterministic. The host agent
+uses its own model to write code.
 
 ---
 
@@ -34,17 +42,16 @@ No model backend runs inside this project — no LLM SDK, no API keys, no RAG.
 
 | Feature | Detail |
 |---|---|
-| **Figma Desktop plugin** | Multi-select, component variants, dev-mode annotations, node browser, extraction history |
-| **MCP server (26 tools)** | Figma extraction, project context, code-graph navigation, rule-based review, file writing |
-| **Host compatibility** | Stable stdio MCP contract for Claude Code, Cursor, OpenCode, and other MCP clients |
-| **Code graph** | Parses entire codebase into a graph — agents navigate to exact 3-6 files (~70% fewer tokens) |
-| **Design analysis** | `analyze_node()` returns a compact deterministic brief from extracted Figma metadata |
-| **Codebase scanning** | Detects Angular version, template syntax, selector prefix, design tokens, existing components |
-| **Angular version safety** | Auto-detects Angular ≤17 → enforces `*ngIf`/`*ngFor`, never `@if`/`@for` |
-| **Code review** | Flags missing imports, memory leaks, a11y gaps, SCSS depth — P0/P1/P2 severity (deterministic rules) |
-| **Write to disk** | `write_component_files()` — creates the component folder and all 3 files |
-| **Figma URL input** | `get_figma_data(url)` — resolves links only against nodes already extracted by the plugin |
-| **Storage management** | `clear_storage()` MCP tool clears extracted nodes with confirmation |
+| **Figma Desktop plugin** | Multi-select, component variants, dev-mode annotations, node browser, session history |
+| **MCP server (29 tools)** | Figma extraction, project context, code-graph navigation, rule-based review, **RAG**, file writing |
+| **Host compatibility** | Stable stdio MCP contract for Claude Code, Cursor, OpenCode, any stdio client |
+| **Code graph** | Parses codebase → `.figma_dev_graph.json`; agents navigate to exact 3-6 files (~70% fewer tokens) |
+| **RAG (ChromaDB)** | `rag_store` / `rag_retrieve` / `rag_clear`; local embeddings; persisted `.chromadb`; no LLM, no API key |
+| **Design analysis** | `analyze_node()` deterministic brief; `scan_project()` framework/version/token scan |
+| **Angular version safety** | Detects Angular version → `*ngIf`/`*ngFor` (≤17) vs `@if`/`@for` (18+); (see notes below) |
+| **Code review** | `review_design_match`, `review_code_quality` — deterministic rules, P0/P1/P2 |
+| **Write to disk** | `write_component_files()` creates `.ts/.html/.scss` (Angular) or `.tsx` (React) |
+| **Storage** | `clear_storage(target=plugin_store\|rag\|all, confirm=true)`; `.plugin_store.json`, `.figma_dev_graph.json`, `.chromadb` |
 
 ---
 
@@ -55,7 +62,7 @@ No model backend runs inside this project — no LLM SDK, no API keys, no RAG.
 | Tool | Version | Install |
 |---|---|---|
 | Node.js | ≥ 18 | https://nodejs.org |
-| Python | ≥ 3.11 | https://python.org |
+| Python | ≥ 3.11 (3.13 recommended, `.venv313`) | https://python.org |
 | Figma Desktop | latest | https://figma.com/downloads |
 
 ### 1 — Install dependencies
@@ -64,97 +71,80 @@ No model backend runs inside this project — no LLM SDK, no API keys, no RAG.
 git clone <repo>
 cd figma-dev
 npm install
-pip install -r ai-service/requirements.txt
+# run-python.js prefers ai-service/.venv313, then .venv, then py/python on PATH; it does NOT create a venv
+npm run build:ai        # pip install -r ai-service/requirements.txt on the chosen Python
 ```
+
+> **MCP connection note:** `.vscode/mcp.json` launches
+> `ai-service/.venv313/Scripts/python.exe ai-service/run_mcp.py`. That venv is
+> **gitignored**. If MCP shows "not connected", recreate + provision it:
+> ```bash
+> python -m venv ai-service/.venv313   # or `py -3.13 -m venv ...` on Windows
+> ai-service/.venv313/Scripts/python.exe -m pip install -r ai-service/requirements.txt
+> ```
+> On Windows prefer `npm.cmd` (PowerShell blocks `npm.ps1`).
 
 ### 2 — Configure environment (optional)
 
 ```bash
 cp ai-service/.env.example ai-service/.env
-# Defaults are fine for local use; no model/auth configuration exists.
 ```
-
-Key variables:
 
 ```env
 AI_SERVICE_URL=http://127.0.0.1:8000
 MCP_HTTP_TIMEOUT=360
+CHROMA_PATH=.chromadb          # ChromaDB RAG store
+# No LLM API keys. The ChromaDB embedder is local; no key needed.
 ```
 
 ### 3 — Build and start
 
 ```bash
-npm start                     # builds the plugin, installs Python deps, starts FastAPI on :8000
+npm start                     # build:plugin + build:ai (pip install) + start FastAPI on :8000
 
 # Or step by step:
-npm run build:plugin          # bundles the Figma plugin for its runtime
-npm run build:ai              # installs Python dependencies
-npm run start:ai              # FastAPI on http://localhost:8000
+npm run build:plugin          # bundles the Figma plugin
+npm run build:ai              # installs Python dependencies into chosen venv
+npm run start:ai              # FastAPI on http://127.0.0.1:8000
 ```
-
-`npm start` runs `npm run build` first: the classic-script Figma plugin bundle and
-Python dependencies, then starts FastAPI on port `8000`.
 
 ### 4 — Install the Figma plugin
 
-1. Open **Figma Desktop**
-2. Menu → **Plugins** → **Development** → **Import plugin from manifest…**
-3. Select `figma-plugin/manifest.json`
+1. Open **Figma Desktop** → **Plugins → Development → Import plugin from manifest…**
+2. Select `figma-plugin/manifest.json`
 
 ### 5 — Connect an MCP client
 
-The `.vscode/mcp.json` is already configured for a local stdio MCP client.
-Register the same server configuration with any compatible host. For OpenCode,
-the global `opencode.jsonc` registers the server through `ai-service/run_mcp.py`.
-Install the Python requirements into the interpreter that runs `run_mcp.py`
-before using the MCP server.
+`.vscode/mcp.json` registers the stdio server via `ai-service/run_mcp.py`. The
+**FastAPI server must be running on :8000** for store-backed tools, and the
+**Figma plugin must be open** for live tools. No LLM key in this service.
 
 ---
 
 ## Workflow
 
-1. Open **Figma Desktop** → select the component → **Plugins → figma-dev → Extract Selected**
-2. In the MCP host of your choice, ask it to build, modify, or review the extracted design.
-3. The host runs the MCP workflow:
-   - reads the design data and normalized context
-   - builds the code graph and scans design tokens
-   - writes or modifies the files required by the task (host model)
-   - self-reviews for pixel accuracy and code quality (P0/P1/P2)
-   - writes the files to your project
-4. Review the diff in VS Code, run your tests.
+1. Open **Figma Desktop** → select component → **Plugins → figma-dev → Extract Selected**
+2. Ask the MCP host to build/modify/review; it runs:
+   discover (`list_nodes`/`figma_request_*`) → `get_design_context`/`get_screenshot` →
+   `scan_project` → `query_code_graph`/`get_component_context` → `get_design_tokens`/
+   `get_existing_component` → (optionally `rag_retrieve`) → host writes code →
+   `review_design_match` + `review_code_quality` → fix P0/P1 → `write_component_files`
+   (optionally `rag_store`) → report
+3. Review the diff, run tests.
 
 ---
 
-## MCP tools reference (26 tools)
+## MCP tools reference (29 tools)
 
-| # | Tool | What it does |
-|---|---|---|
-| 1 | `clear_storage(target, confirm)` | Guarded clearing of the plugin store |
-| 2 | `get_figma_data(url)` | Resolve a Figma URL against the local plugin store |
-| 3 | `get_document()` | Get the normalized current Figma page |
-| 4 | `get_selection()` | Get normalized live selection data |
-| 5 | `get_nodes(node_ids)` | Batch normalized node retrieval |
-| 6 | `get_metadata(depth?)` | Get a lightweight structural node tree |
-| 7 | `get_design_context(node_ids?, depth?)` | Get normalized layout, typography, style, and component data |
-| 8 | `get_styles()` | Get local Figma styles |
-| 9 | `get_variable_defs()` | Get Figma variable collections and values |
-| 10 | `get_screenshot(...)` | Export PNG/JPG/SVG/PDF with native MCP images |
-| 11 | `save_screenshots(...)` | Save exports below the working directory |
-| 12 | `list_nodes()` | Show all nodes extracted by the plugin |
-| 13 | `get_node(id)` | Full metadata, simplified CSS, variables, children |
-| 14 | `analyze_node(id)` | Deterministic design brief from extracted metadata |
-| 15 | `figma_request_selection()` | Request fresh live selection extraction |
-| 16 | `figma_request_node(id)` | Request fresh live node extraction |
-| 17 | `get_node_image_url(id)` | Retrieve a cached node image data URI |
-| 18 | `scan_project(path)` | Detect framework, conventions, syntax, and build the code graph |
-| 19 | `build_code_graph(path)` | Parse the codebase into a graph |
-| 20 | `query_code_graph(path, query)` | Find components/modules/services by keyword |
-| 21 | `get_component_context(selector, path)` | Get exact files to read for a target |
-| 22 | `get_existing_component(name, path)` | Read an existing component for pattern matching |
-| 23 | `get_design_tokens(path)` | Extract CSS/SCSS custom properties |
-| 24 | `review_design_match(id, ...)` | Compare host-authored code against Figma data |
-| 25 | `review_code_quality(...)` | P0/P1/P2 code-quality review |
-| 26 | `write_component_files(...)` | Write host-authored component files to disk |
+| Group | Tools |
+|---|---|
+| **Storage** | `clear_storage(target=plugin_store\|rag\|all, confirm=true)` |
+| **RAG (ChromaDB, no LLM)** | `rag_store(metadata, code, component_name, framework)`, `rag_retrieve(metadata, n_results=3)`, `rag_clear(confirm=true)` |
+| **Figma data** | `get_figma_data`, `list_nodes`, `get_node`, `get_nodes`, `get_document`, `get_selection`, `get_metadata`, `get_design_context`, `get_styles`, `get_variable_defs`, `get_node_image_url`, `get_screenshot`, `save_screenshots`, `analyze_node`, `figma_request_selection`, `figma_request_node` |
+| **Project** | `scan_project`, `get_existing_component`, `get_design_tokens` |
+| **Code graph** | `build_code_graph`, `query_code_graph`, `get_component_context` |
+| **Review** | `review_design_match`, `review_code_quality` |
+| **Write** | `write_component_files` |
 
 ---
 
@@ -163,94 +153,60 @@ before using the MCP server.
 ```
 figma-dev/
 ├── figma-plugin/               Figma Desktop plugin (TypeScript)
-│   ├── src/code.ts             Plugin logic — extraction, multi-select, variants, annotations
+│   ├── src/code.ts             Extraction, variants, annotations, protocol, UI messaging
 │   ├── src/serializer.ts       Normalizer for design context
-│   └── ui.html                 Dark tabbed UI — Selection / Browse / History
-├── ai-service/                 Python FastAPI server
-│   ├── main.py                 WebSocket, /request, /nodes*, /storage/clear, /health
-│   ├── mcp_server.py           MCP stdio server — 26 tools
-│   ├── .env.example            Optional local configuration
-│   ├── tests/
-│   └── services/
-│       └── code_graph.py       Codebase graph parser (~70% token reduction)
-├── skills/
-│   └── figma-to-component/SKILL.md   Host-agent workflow + Angular version table
-├── scripts/
-│   ├── build-plugin.js         Builds the classic-script plugin bundle
-│   └── run-python.js           Cross-platform Python finder for the FastAPI service
-├── .vscode/mcp.json            MCP server registration for VS Code
-└── figma-dev-workflow.drawio   Architecture diagram
+│   ├── ui.html                 Dark tabbed UI + WebSocket client
+│   └── manifest.json
+├── ai-service/                 Python FastAPI + MCP
+│   ├── main.py                 FastAPI: WebSocket /ws, /request, /nodes*, /storage/clear, /health
+│   ├── mcp_server.py           MCP stdio server — 29 tools (no model; RAG via ChromaDB)
+│   ├── run_mcp.py              stdio launcher
+│   ├── requirements.txt        fastapi, uvicorn, python-dotenv, pydantic, mcp[cli], chromadb
+│   ├── services/code_graph.py  Codebase graph (~70% token reduction)
+│   └── services/rag.py         ChromaDB RAGService (local embeddings; no LLM)
+├── scripts/ build-plugin.js + run-python.js
+├── skills/figma-to-component/  Host-agent workflow skill
+├── .vscode/mcp.json            MCP stdio registration
+├── figma-dev-workflow.drawio   Architecture diagram
+└── AGENTS.md
 ```
 
 ---
 
-## Framework and host support
+## Honest status / known limitations
 
-The MCP protocol is host-neutral. The server does not require a specific host,
-such as Claude, Cursor, or OpenCode as the client, and it does not call a model.
-The host agent uses its own reasoning model when it writes files.
-
-| Surface | Supported behavior |
-|---|---|
-| Angular | Version-aware templates, selectors, modules, tokens, specs |
-| React | Project-aware component patterns and context |
-| Vue/other TypeScript projects | MCP context tools; host decides final conventions |
-| MCP hosts | Claude Code, Cursor, OpenCode, and any stdio-compatible client |
-
-## Angular version support
-
-| Angular version | Template syntax | Notes |
-|---|---|---|
-| ≤ 17 | `*ngIf`, `*ngFor`, `*ngSwitch` | Auto-detected — `@if`/`@for` flagged as P0 error |
-| ≥ 18 | `@if`, `@for`, `@switch` | New control flow preferred |
-
-The tool reads `angular.json` and `package.json` in your project to detect the version automatically.
-
----
-
-## Privacy
-
-Everything runs locally. The service makes no outbound model calls and stores no
-prompts or generated code. The only network traffic is between the Figma plugin
-and `localhost:8000`.
+- **No LLM**; one **local embedding model** for RAG. Conflict to keep in mind: strict "no AI model at all" vs ChromaDB `DefaultEmbeddingFunction`. No generative model; no API key. (See earlier note.)
+- `write_component_files` writes to `output_dir` — **not sandboxed**; no overwrite guard (unlike `save_screenshots`, which is). Use carefully. **[from analysis; not fixed]**
+- `.plugin_store.json` written **non-atomically** on every message; `base64Image` stored. **[not fixed]**
+- FastAPI `python main.py` binds `0.0.0.0`, no auth; npm `start:ai` uses `127.0.0.1`. **[not fixed]**
+- `.plugin_store.json` `metadata` is a **JSON string**, not object. **[doc + code noted]**
+- Angular `@if (`/`@for (` + version + `UltraLight` + reactions issues in my analysis remain **[not fixed]**. See recommendations.
+- **No automated tests** in repo (none exist); CI/lint absent.
+- **Version drift**: `package.json` 2.2.0 vs AGENTS/README 2.3 vs FastAPI 2.3.0.
 
 ---
 
 ## Health check
 
 ```bash
-curl http://localhost:8000/health
+curl http://127.0.0.1:8000/health
 ```
-
-```json
-{
-  "status": "ok",
-  "version": "2.3",
-  "plugin_store": { "nodes": 3, "keys": ["abc123:16:13", "..."] }
-}
-```
-
----
-
-### Clear local storage from MCP
-
-The MCP server exposes a guarded destructive tool:
-
-```text
-clear_storage(target="plugin_store", confirm=true)
-clear_storage(target="all", confirm=true)
-```
-
-Without `confirm=true`, nothing is deleted. `plugin_store` clears extracted Figma
-nodes; `all` is an alias for the same store.
 
 ## Troubleshooting
 
 | Problem | Fix |
 |---|---|
-| Plugin panel shows ❌ red dot | Start the AI server: `npm run start:ai` |
-| Plugin store empty | Run the plugin in Figma Desktop → click **Extract Selected** |
-| `@if` generated for Angular 17 project | Host should follow `scan_project` output — re-run it |
-| Node not found | Open Figma Desktop, select the node, and extract it with the figma-dev plugin |
-| MCP server not in VS Code/OpenCode | Install `ai-service/requirements.txt` for the interpreter used by `ai-service/run_mcp.py`, then reload the host. |
-| Code graph build fails | Call `build_code_graph(projectPath)` via MCP and check the AI service logs |
+| **MCP not connected** | venv `.venv313` missing/not provisioned → recreate + `pip install -r ai-service/requirements.txt`; use `.venv313/Scripts/python.exe`; on Windows `npm.cmd`; ensure `mcp` package installed; reload host |
+| **MCP tools fail / "Cannot reach AI service"** | Start FastAPI `npm run start:ai` (:8000); check `AI_SERVICE_URL` |
+| **Live tools fail / no data** | Figma Desktop plugin open + **Extract Selected**; plugin connected to `ws://localhost:8000/ws` |
+| `@if` generated for Angular ≤17 | scan/match version; scan currently uses fragile regex (noted) |
+| **RAG fails** | `chromadb` installed; first use downloads ~80MB `all-MiniLM-L6-v2` to `~/.cache/chroma`; `CHROMA_PATH` writable; no API key needed; no LLM called |
+| `npm.ps1` blocked (Windows) | use `npm.cmd` or `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` |
+| Plugin store empty | run plugin → Extract Selected |
+| Node not found | extract it with the plugin |
+
+---
+
+## Privacy
+
+Local-first. No outbound **model** calls; no API keys. Network: Figma↔plugin, `ws://localhost:8000`, one-time local ChromaDB embedding-model download. `__pycache__` ignored.

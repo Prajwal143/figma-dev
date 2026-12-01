@@ -2,6 +2,8 @@
 
 **Project:** figma-dev | **Version:** 2.3 | **Updated:** November 2026
 
+> `package.json` says `2.2.0`; FastAPI `2.3.0`. Version drift; this doc tracks **2.3**.
+
 ---
 
 ## Purpose
@@ -9,10 +11,9 @@
 A local, host-neutral MCP workflow that:
 
 - Bridges **Figma Desktop** (plugin) with any MCP host
-- Serves extracted design data, codebase context, and deterministic reviews
-- Lets the **host agent** write or modify production UI/code artifacts that match
-  the existing codebase's framework, tokens, imports, and conventions
-- Runs no model of its own — no LLM SDK, no API keys, no RAG
+- Serves extracted design data, codebase context, **RAG retrieval (ChromaDB)**, and deterministic reviews
+- Lets the **host agent** write or modify production UI/code artifacts matching framework/tokens/conventions
+- **Runs no LLM / no generative model** — no LLM SDK, no API keys. Only ChromaDB's **local CPU embedding** model (`all-MiniLM-L6-v2`, no key) for RAG retrieval. RAG + storage are supported.
 
 ---
 
@@ -20,47 +21,28 @@ A local, host-neutral MCP workflow that:
 
 ```
 ┌─────────────────────────────────────────────────────────────────────┐
-│  Figma Desktop                                                      │
-│  ┌──────────────────────────────────────────┐                      │
-│  │  figma-plugin/  (TypeScript)             │                      │
-│  │  • Multi-select extraction               │                      │
-│  │  • Component variants + annotations      │                      │
-│  │  • Node tree browser UI (tabbed)         │                      │
-│  └──────────────────┬───────────────────────┘                      │
-└─────────────────────┼───────────────────────────────────────────────┘
-                      │ WebSocket  ws://localhost:8000/ws
-                      ▼
+│  Figma Desktop — figma-plugin/ (TypeScript)                         │
+│  • Multi-select • variants + annotations • tabbed node browser      │
+└─────────────────────────┬───────────────────────────────────────────┘
+                          │ WebSocket ws://localhost:8000/ws
+                          ▼
 ┌─────────────────────────────────────────────────────────────────────┐
-│  Python FastAPI  (:8000)   ai-service/main.py                       │
-│                                                                     │
-│  WebSocket /ws       ← receives plugin data, persists to store      │
-│  POST /request       ← round-trip requests to the open plugin       │
-│  GET  /nodes*        ← plugin store API (list / node / node image)  │
-│  GET  /health        ← service + plugin store status                │
-│  POST /storage/clear ← guarded local storage clearing               │
-│                                                                     │
-│  Plugin store: .plugin_store.json  (persisted between restarts)     │
-│  Data source: Figma Desktop plugin over WebSocket                   │
-└────────────────────┬────────────────────────────────────────────────┘
-                     │ HTTP (AI_SERVICE_URL)
-                     ▼
+│  FastAPI (:8000)  ai-service/main.py                                │
+│  WS /ws · POST /request · GET /nodes* · POST /storage/clear · /health│
+│  Plugin store .plugin_store.json (non-atomic; base64 stored)        │
+└─────────────────────────┬───────────────────────────────────────────┘
+                          │ HTTP (AI_SERVICE_URL)                          │
+                          ▼                                                │
 ┌─────────────────────────────────────────────────────────────────────┐
-│  MCP Server  mcp_server.py   (launched via .vscode/mcp.json)        │
-│                                                                     │
-│  Tools (26):                                                        │
-│    Figma extraction + normalized context                            │
-│    styles + variables + screenshots                                 │
-│    project scan + tokens + code graph                               │
-│    deterministic reviews + file writes                              │
-│    storage tools                                                    │
-│    Works with any stdio MCP client                                  │
-└────────────────────┬────────────────────────────────────────────────┘
-                     │ MCP tool calls
-                     ▼
-       Any MCP host
-       Claude / Cursor / OpenCode
-       or another stdio-compatible client
-       (writes the code with its own model)
+│  MCP Server mcp_server.py (stdio) — 29 tools                        │
+│  data + codebase context + deterministic review + file write        │
+│  ChromaDB RAG .chromadb (local embeddings; no LLM)                   │
+│  code graph .figma_dev_graph.json (services/code_graph.py)          │
+└─────────────────────────┬───────────────────────────────────────────┘
+                          │ MCP tool calls                               │
+                          ▼                                              │
+       Any MCP host — Claude / Cursor / OpenCode / any stdio client    │
+       (writes the code with its own model)                             │
 ```
 
 ---
@@ -69,44 +51,23 @@ A local, host-neutral MCP workflow that:
 
 ```
 figma-dev/
-├── figma-plugin/               Figma Desktop plugin (TypeScript)
-│   ├── src/code.ts             Plugin logic — multi-select, variants, annotations
-│   ├── src/serializer.ts       Normalizer for design context
-│   ├── ui.html                 Dark tabbed UI — Selection / Browse / History
-│   ├── manifest.json
-│   └── tsconfig.json
-│
-├── ai-service/                 Python FastAPI — single server for everything
-│   ├── main.py                 WebSocket + HTTP endpoints + lifespan
-│   ├── run_mcp.py              Cross-platform MCP stdio launcher
-│   ├── mcp_server.py           MCP stdio server — 26 tools
-│   ├── tests/                  Pure-python unit tests
-│   ├── .env.example            Optional local config template
-│   ├── requirements.txt
+├── figma-plugin/            TS plugin (code.ts, serializer.ts, ui.html, manifest.json, dist/code.js)
+├── ai-service/
+│   ├── main.py              FastAPI WS+HTTP + plugin store
+│   ├── run_mcp.py           stdio launcher
+│   ├── mcp_server.py        MCP stdio — 29 tools (no LLM; RAG)
+│   ├── requirements.txt     fastapi, uvicorn[standard], python-dotenv, pydantic, mcp[cli], chromadb
 │   └── services/
-│       ├── code_graph.py       Codebase graph index — navigate to exact files (~70% fewer tokens)
-│       └── __init__.py
-│
-├── scripts/
-│   ├── build-plugin.js         Compiles + bundles the Figma plugin (classic script)
-│   └── run-python.js           Cross-platform Python finder (pip / uvicorn)
-│
-├── skills/
-│   └── figma-to-component/
-│       ├── SKILL.md            Host-agent workflow — Angular version table, layout rules,
-│       │                       typography, states, output format
-│       └── VISION.md           This file
-│
-├── .vscode/
-│   └── mcp.json                MCP server registration (stdio → mcp_server.py)
-│
-├── .env                        Root env — AI_SERVICE_URL
-├── .env.example
-├── .gitignore
-├── package.json                Scripts: build:plugin, build:ai, start:ai, build, start
-├── figma-dev-workflow.drawio   Architecture diagram
-├── AGENTS.md                   Agent registry
-└── README.md                   Quick-start and full reference
+│       ├── code_graph.py    Angular/React graph → .figma_dev_graph.json
+│       └── rag.py           ChromaDB RAGService (DefaultEmbeddingFunction; local; no API key; no LLM)
+├── scripts/ build-plugin.js + run-python.js
+├── skills/figma-to-component/  SKILL.md + VISION.md
+├── .vscode/mcp.json         MCP stdio registration (→ ai-service/.venv313 python + run_mcp.py)
+├── .env.example / ai-service/.env.example   (AI_SERVICE_URL, MCP_HTTP_TIMEOUT, CHROMA_PATH; no keys)
+├── package.json             build:plugin, build:ai, start:ai, build, start
+├── figma-dev-workflow.drawio
+├── AGENTS.md
+└── README.md
 ```
 
 ---
@@ -115,90 +76,42 @@ figma-dev/
 
 | Source | Availability | Cost | Variants/annotations |
 |---|---|---|---|
-| **Figma Desktop plugin (WebSocket)** | Local and persisted | Free | Full Dev Mode data |
+| **Figma Desktop plugin (WebSocket)** | Local + persisted `.plugin_store.json` | Free | Full Dev Mode |
 
-The plugin store is persisted to `.plugin_store.json` so server restarts don't lose data.
+**Storage / retrieval (allowed; no LLM):** `.plugin_store.json`, `.figma_dev_graph.json`, `.chromadb`. **No generative model.** 
 
----
+**MCP connection:** `.vscode/mcp.json`→`.venv313/Scripts/python.exe run_mcp.py`. `.venv313` **gitignored**; recreate + `pip install`. FastAPI :8000 + plugin required. **chromadb needs Python 3.13** (3.15 fails; no compiler). Windows `npm.cmd`. Embedding model downloads ~80MB once. 
 
-## API endpoints
-
-| Method | Path | Description |
-|---|---|---|
-| `GET` | `/health` | Service status + plugin store summary |
-| `POST` | `/storage/clear` | Guarded clearing of the plugin store |
-| `WS` | `/ws` | Figma plugin WebSocket connection |
-| `POST` | `/request` | Ask the open plugin for live selection / node / document extraction |
-| `GET` | `/nodes` | Plugin store summary |
-| `GET` | `/nodes/{id}` | Full node data (without base64 image) |
-| `GET` | `/nodes/{id}/image` | Cached node image as data URI |
+**Original `rag.py` note:** restored. It uses `DefaultEmbeddingFunction`. If strict "no AI model at all" reading, swap to keyword retrieval — but user chose original ChromaDB RAG. Still **no LLM**. 
 
 ---
 
 ## How to run
 
 ```powershell
-# 1. Install Python deps
-pip install -r ai-service/requirements.txt
-
-# 2. Build everything and start the server (FastAPI + MCP)
-npm start             # build + → http://localhost:8000
-
-# 3. Figma plugin
-# Figma Desktop → Plugins → Development → Import plugin from manifest
-# → figma-plugin/manifest.json
+python -m venv ai-service/.venv313        # or py -3.13; .venv313 gitignored
+ai-service/.venv313/Scripts/python.exe -m pip install -r ai-service/requirements.txt
+npm.cmd run build:plugin                  # figma-plugin/dist/code.js
+npm.cmd start                             # build + pip + FastAPI :8000
+# Figma Desktop → Plugins → Development → Import plugin from manifest → figma-plugin/manifest.json
+# FastAPI :8000 + plugin open for MCP; first RAG use downloads embedding model
 ```
 
 ---
 
-## Environment variables
+## Honest status
 
-`ai-service/.env` (optional):
-
-| Variable | Default | Purpose |
-|---|---|---|
-| `AI_SERVICE_URL` | `http://127.0.0.1:8000` | Used by the MCP bridge |
-| `MCP_HTTP_TIMEOUT` | `360` | MCP bridge → FastAPI timeout (seconds) |
-
-Root `.env`:
-
-| Variable | Default | Purpose |
-|---|---|---|
-| `AI_SERVICE_URL` | `http://localhost:8000` | Used by the MCP server |
+- **No LLM.** Local embedding for RAG only. No API keys. 
+- `write_component_files` **unsandboxed**; `.plugin_store.json` **non-atomic**; `python main.py` `0.0.0.0`+no-auth; `metadata` JSON string. **[not fixed]**
+- Angular `@if (`, version, `UltraLight`, reactions, SCSS depth, React checks. **[not fixed]**
+- **No tests / CI / lint.** **No `ai-service/tests/`.** 
+- **Version drift.** **Doc drift corrected here.** 
 
 ---
 
-## What was removed (v1 → v2)
+## Removal history
 
-| Removed | Reason |
-|---|---|
-| `src/` NestJS orchestration layer | Replaced entirely by FastAPI + MCP server |
-| `dist/` NestJS build output | No longer needed |
-| `build/` old output | Stale |
-| `bin/cli/` wrong subdirectory | Build was misconfigured — fixed |
-| `services/ollama.py` stub | Superseded by the MCP-only workflow |
-| `test_groq.py` | One-off test file |
-| NestJS deps (`@nestjs/*`, `rxjs`, `ws`, `axios`…) | All removed from `package.json` |
-
-## What was removed (v2 → v2.2)
-
-| Removed | Reason |
-|---|---|
-| `ai-service/agent.py` standalone CLI | MCP-only workflow — hosts apply file operations themselves |
-| `/chat` endpoint | Standalone-agent conversation loop only |
-| `/fix`, `/spec`, `/scaffold`, `/code-graph/*` endpoints | Only used by the standalone agent; MCP tools run the code graph in-process |
-| `scripts/run-agent.js`, `scripts/build-cli.js`, `bin/figma-dev.js` | CLI launchers |
-| `_patch_agent.py` | One-shot migration artifact, already applied |
-
-## What was removed (v2.2 → v2.3)
-
-| Removed | Reason |
-|---|---|
-| `services/llm.py` (OpenCode CLI client) | The service no longer calls a model |
-| `services/rag.py` + ChromaDB dependency | No RAG; no embeddings/onnxruntime |
-| `services/figma_css.py`, `import_fixer.py`, `framework_detector.py` | Only used by generation |
-| `POST /generate`, `POST /task`, `GET /models` | Generation endpoints |
-| MCP tools `generate_component`, `run_coding_task`, `list_models` | Host writes code itself |
-| `OPENCODE_*` / `CHROMA_PATH` env vars | No model backend or RAG |
-| `python-multipart` dependency | Unused |
-| `tests/test_opencode_backend.py` | Tested the removed LLM backend |
+**v1→v2:** NestJS `src/`, `dist`,`build`,`bin/cli`, `services/ollama.py`, `test_groq.py`, NestJS deps.
+**v2→v2.2:** `ai-service/agent.py`, `/chat`, `/fix`,`/spec`,`/scaffold`,`/code-graph/*`, `scripts/run-agent.js`,`build-cli.js`,`bin/figma-dev.js`, `_patch_agent.py`. (+`run-python.js`? no—kept; see note. `scripts/run-python.js` present.)
+**v2.2→v2.3 (commit 42840cd):** `services/llm.py`, `services/rag.py`, `services/figma_css.py`, `services/framework_detector.py`, `services/import_fixer.py`, `tests/test_opencode_backend.py`; endpoints `/generate`,`/task`,`/models`; MCP `generate_component`,`run_creating_task`,`list_models`; `chromadb`+`python-multipart` deps; `OPENCODE_*`,`CHROMA_PATH`. Kept **26** data-only tools; no model calls.
+**RAG re-added (current):** `services/rag.py` + `chromadb` + `CHROMA_PATH` + `.chromadb` restored; MCP tools `rag_store`,`rag_retrieve`,`rag_clear` + `clear_storage(target=rag\|all)`. **No LLM**; local embedding. → **29 tools**.

@@ -150,21 +150,91 @@ def _post(path: str, body: dict) -> dict:
         ) from e
 
 
+# ── RAG (ChromaDB) ─────────────────────────────────────────────────────────────
+# Retrieval-augmented storage. NO LLM is called. The embedding model used by
+# ChromaDB (`all-MiniLM-L6-v2`, local CPU, no API key) is a *retrieval embedder*,
+# not a generative model. Retrieved examples are returned to the host agent,
+# which writes the code itself. Persisted under CHROMA_PATH (default .chromadb).
+_rag = None
+
+
+def _get_rag():
+    global _rag
+    if _rag is None:
+        try:
+            from services.rag import RAGService
+        except ImportError:
+            from rag import RAGService  # type: ignore
+        _rag = RAGService()
+    return _rag
+
+
 @mcp.tool()
 def clear_storage(target: str = "plugin_store", confirm: bool = False) -> str:
-    """Clear the local Figma plugin store; requires explicit confirm=true."""
+    """Clear local storage; requires explicit confirm=true.
+
+    target: 'plugin_store' (Figma nodes), 'rag' (ChromaDB examples), or 'all'.
+    """
     if not confirm:
         return (
             "Nothing was deleted. This destructive operation requires confirm=true. "
-            "Use target=plugin_store (or all)."
+            "Use target=plugin_store, rag, or all."
         )
-    if target not in {"plugin_store", "all"}:
-        return "clear_storage failed: target must be plugin_store or all."
+    if target not in {"plugin_store", "rag", "all"}:
+        return "clear_storage failed: target must be plugin_store, rag, or all."
+    results: dict = {}
     try:
-        result = _post("/storage/clear", {"target": target, "confirm": True})
-        return json.dumps(result, indent=2)
+        if target in {"plugin_store", "all"}:
+            ps_target = "all" if target == "all" else "plugin_store"
+            results["plugin_store"] = _post("/storage/clear", {"target": ps_target, "confirm": True})
+        if target in {"rag", "all"}:
+            results["rag"] = {"cleared": _get_rag().clear()}
+        return json.dumps(results, indent=2)
     except RuntimeError as error:
         return f"clear_storage failed: {error}"
+    except Exception as error:
+        return f"clear_storage failed: {error}"
+
+
+@mcp.tool()
+def rag_store(metadata: str, code: str, component_name: str, framework: str = "angular") -> str:
+    """Store a component example in the local ChromaDB RAG store for later retrieval.
+
+    No LLM is called. `metadata` (design description) is embedded locally for
+    semantic matching; `code` is returned on retrieve. Retrieval feeds the host
+    agent — it does not generate code by itself.
+    """
+    try:
+        _get_rag().store(metadata, code, component_name, framework)
+        return f"✅ Stored '{component_name}' ({framework}) in RAG store."
+    except Exception as error:
+        return f"rag_store failed: {error}"
+
+
+@mcp.tool()
+def rag_retrieve(metadata: str, n_results: int = 3) -> str:
+    """Retrieve up to n_results stored component code examples most similar to `metadata`.
+
+    Returns a JSON array of stored code strings (empty if store is empty).
+    No LLM is called; the host agent uses the retrieved examples itself.
+    """
+    try:
+        results = _get_rag().retrieve(metadata, n_results=n_results)
+        return json.dumps(results, indent=2)
+    except Exception as error:
+        return f"rag_retrieve failed: {error}"
+
+
+@mcp.tool()
+def rag_clear(confirm: bool = False) -> str:
+    """Clear the local ChromaDB RAG store; requires explicit confirm=true."""
+    if not confirm:
+        return "Nothing was deleted. rag_clear requires confirm=true."
+    try:
+        count = _get_rag().clear()
+        return json.dumps({"cleared": count}, indent=2)
+    except Exception as error:
+        return f"rag_clear failed: {error}"
 
 
 def _request_protocol(

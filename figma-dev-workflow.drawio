@@ -4,229 +4,92 @@
             <root>
                 <mxCell id="0"/>
                 <mxCell id="1" parent="0"/>
-                <mxCell id="title" value="&lt;b style=&#39;font-size:20px&#39;&gt;figma-dev — Host-Neutral Agentic Tool Architecture&lt;/b&gt;&lt;br&gt;&lt;span style=&#39;color:#888&#39;&gt;Figma → Create or Modify Production Artifacts&lt;/span&gt;" style="text;html=1;align=center;verticalAlign=middle;fontSize=14;fontColor=#1a1a2e;whiteSpace=wrap;" parent="1" vertex="1">
-                    <mxGeometry x="440" y="10" width="500" height="50" as="geometry"/>
+                <mxCell id="title" value="&lt;b style='font-size:20px'&gt;figma-dev — Data-Only MCP Architecture&lt;/b&gt;&lt;br&gt;&lt;span style='color:#888'&gt;Figma → Create or Modify Artifacts · No LLM · RAG (ChromaDB) + Storage&lt;/span&gt;" style="text;html=1;align=center;verticalAlign=middle;fontSize=14;fontColor=#1a1a2e;whiteSpace=wrap;" parent="1" vertex="1">
+                    <mxGeometry x="440" y="10" width="560" height="50" as="geometry"/>
                 </mxCell>
-                <mxCell id="agent1_group" value="&lt;b&gt;Agent 1 — FigmaExtractorAgent&lt;/b&gt;&lt;br&gt;&lt;font color=&#39;#888&#39; style=&#39;font-size:10px&#39;&gt;Figma Plugin Sandbox (TypeScript)&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#6c8ebf;dashed=1;arcSize=6;verticalAlign=top;spacingTop=5;fontSize=11;fontStyle=0;align=center;" parent="1" vertex="1">
-                    <mxGeometry x="40" y="80" width="220" height="280" as="geometry"/>
+                <!-- Agent 1 -->
+                <mxCell id="agent1_group" value="&lt;b&gt;Agent 1 — FigmaExtractorAgent&lt;/b&gt;&lt;br&gt;&lt;font color='#888' style='font-size:10px'&gt;Figma Plugin Sandbox (TypeScript) · no disk/FS · no model&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#6c8ebf;dashed=1;arcSize=6;verticalAlign=top;spacingTop=5;fontSize=11;fontStyle=0;align=center;" parent="1" vertex="1">
+                    <mxGeometry x="40" y="80" width="230" height="300" as="geometry"/>
                 </mxCell>
                 <mxCell id="figma_desktop" value="&lt;b&gt;Figma Desktop&lt;/b&gt;&lt;br&gt;Designer selects node" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=10;" parent="1" vertex="1">
-                    <mxGeometry x="60" y="130" width="180" height="45" as="geometry"/>
+                    <mxGeometry x="55" y="130" width="195" height="45" as="geometry"/>
                 </mxCell>
                 <mxCell id="plugin_ui" value="&lt;b&gt;Plugin UI&lt;/b&gt;&lt;br&gt;Selection | Browse | History" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=10;" parent="1" vertex="1">
-                    <mxGeometry x="60" y="200" width="180" height="45" as="geometry"/>
+                    <mxGeometry x="55" y="200" width="195" height="45" as="geometry"/>
                 </mxCell>
-                <mxCell id="extractor" value="&lt;b&gt;Extractor&lt;/b&gt;&lt;br&gt;Layout, CSS, Variables, Variants, PNG" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=10;" parent="1" vertex="1">
-                    <mxGeometry x="60" y="270" width="180" height="50" as="geometry"/>
+                <mxCell id="extractor" value="&lt;b&gt;Extractor + Serializer&lt;/b&gt;&lt;br&gt;Layout, CSS, Variables, Variants, PNG" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=10;" parent="1" vertex="1">
+                    <mxGeometry x="55" y="275" width="195" height="55" as="geometry"/>
                 </mxCell>
-                <mxCell id="e_f2p" style="edgeStyle=orthogonalEdgeStyle;rounded=1;strokeColor=#6c8ebf;" parent="1" source="figma_desktop" target="plugin_ui" edge="1">
-                    <mxGeometry relative="1" as="geometry"/>
+                <mxCell id="e_f2p" style="edgeStyle=orthogonalEdgeStyle;rounded=1;strokeColor=#6c8ebf;" parent="1" source="figma_desktop" target="plugin_ui" edge="1"><mxGeometry relative="1" as="geometry"/></mxCell>
+                <mxCell id="e_p2e" style="edgeStyle=orthogonalEdgeStyle;rounded=1;strokeColor=#6c8ebf;" parent="1" source="plugin_ui" target="extractor" edge="1"><mxGeometry relative="1" as="geometry"/></mxCell>
+                <!-- Agent 2 -->
+                <mxCell id="agent2_group" value="&lt;b&gt;Agent 2 — FastAPI Server&lt;/b&gt;&lt;br&gt;&lt;font color='#888' style='font-size:10px'&gt;Python :8000 · ai-service/main.py · no LLM&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#82b366;dashed=1;arcSize=6;verticalAlign=top;spacingTop=5;fontSize=11;fontStyle=0;align=center;" parent="1" vertex="1">
+                    <mxGeometry x="330" y="80" width="300" height="300" as="geometry"/>
                 </mxCell>
-                <mxCell id="e_p2e" style="edgeStyle=orthogonalEdgeStyle;rounded=1;strokeColor=#6c8ebf;" parent="1" source="plugin_ui" target="extractor" edge="1">
-                    <mxGeometry relative="1" as="geometry"/>
+                <mxCell id="fastapi" value="&lt;b&gt;FastAPI&lt;/b&gt;&lt;br&gt;WS /ws · POST /request · GET /nodes* · POST /storage/clear · GET /health" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=10;" parent="1" vertex="1">
+                    <mxGeometry x="345" y="140" width="270" height="55" as="geometry"/>
                 </mxCell>
-                <mxCell id="agent2_group" value="&lt;b&gt;Agent 2 — FastAPI Server&lt;/b&gt;&lt;br&gt;&lt;font color=&#39;#888&#39; style=&#39;font-size:10px&#39;&gt;Python :8000 | main.py&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#82b366;dashed=1;arcSize=6;verticalAlign=top;spacingTop=5;fontSize=11;fontStyle=0;align=center;" parent="1" vertex="1">
-                    <mxGeometry x="380" y="80" width="630" height="600" as="geometry"/>
+                <mxCell id="plugin_store" value="&lt;b&gt;Plugin Store&lt;/b&gt;&lt;br&gt;.plugin_store.json&lt;br&gt;non-atomic; base64" style="shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;size=12;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=10;" parent="1" vertex="1">
+                    <mxGeometry x="395" y="240" width="150" height="90" as="geometry"/>
                 </mxCell>
-                <mxCell id="fastapi" value="&lt;b&gt;FastAPI Server&lt;/b&gt;&lt;br&gt;WS /ws | HTTP API | plugin-store-only" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=11;fontStyle=0;" parent="1" vertex="1">
-                    <mxGeometry x="520" y="130" width="220" height="45" as="geometry"/>
+                <mxCell id="e_ws" value="WebSocket&lt;br&gt;ws://localhost:8000/ws" style="edgeStyle=orthogonalEdgeStyle;rounded=1;strokeWidth=2;strokeColor=#d6b656;fontColor=#997700;fontSize=9;html=1;labelBackgroundColor=#ffffff;" parent="1" source="extractor" target="fastapi" edge="1"><mxGeometry x="0.2" relative="1" as="geometry"><mxPoint as="offset"/></mxGeometry></mxCell>
+                <!-- Agent 3 -->
+                <mxCell id="agent3_group" value="&lt;b&gt;Agent 3 — MCPAgent&lt;/b&gt;&lt;br&gt;&lt;font color='#888' style='font-size:10px'&gt;mcp_server.py · stdio · 29 tools · NO LLM&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#d6b656;dashed=1;arcSize=6;verticalAlign=top;spacingTop=5;fontSize=11;fontStyle=0;align=center;" parent="1" vertex="1">
+                    <mxGeometry x="680" y="80" width="330" height="430" as="geometry"/>
                 </mxCell>
-                <mxCell id="plugin_store" value="&lt;b&gt;Plugin Store&lt;/b&gt;&lt;br&gt;.plugin_store.json&lt;br&gt;In-memory + persisted" style="shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;size=12;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=10;" parent="1" vertex="1">
-                    <mxGeometry x="400" y="200" width="140" height="80" as="geometry"/>
+                <mxCell id="mcp_bridge" value="&lt;b&gt;MCP Bridge&lt;/b&gt;&lt;br&gt;29 tools via stdio · data-only · no model" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=11;" parent="1" vertex="1">
+                    <mxGeometry x="705" y="135" width="280" height="42" as="geometry"/>
                 </mxCell>
-                <mxCell id="ep_generate" value="/generate" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=10;" parent="1" vertex="1">
-                    <mxGeometry x="570" y="200" width="90" height="30" as="geometry"/>
+                <mxCell id="mcp_tools" value="&lt;div style='text-align:left;font-size:9px;line-height:1.5'&gt;&lt;b&gt;Figma&lt;/b&gt; metadata, context, styles, variables, screenshots, analyze, request&lt;br&gt;&lt;b&gt;Project&lt;/b&gt; scan_project, design tokens, target context&lt;br&gt;&lt;b&gt;Code graph&lt;/b&gt; build/query + component context (.figma_dev_graph.json)&lt;br&gt;&lt;b&gt;Review&lt;/b&gt; review_design_match, review_code_quality (deterministic P0/P1/P2)&lt;br&gt;&lt;b&gt;Write&lt;/b&gt; write_component_files (not sandboxed; noted)&lt;br&gt;&lt;b&gt;RAG&lt;/b&gt; rag_store, rag_retrieve, rag_clear (ChromaDB, no LLM)&lt;br&gt;&lt;b&gt;Storage&lt;/b&gt; clear_storage(plugin_store|rag|all, confirm)&lt;br&gt;Works with Claude, Cursor, OpenCode, any MCP client&lt;/div&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=9;align=left;spacingLeft=10;spacingTop=5;spacingBottom=5;" parent="1" vertex="1">
+                    <mxGeometry x="705" y="195" width="280" height="175" as="geometry"/>
                 </mxCell>
-                <mxCell id="ep_analyze" value="/models" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=10;" parent="1" vertex="1">
-                    <mxGeometry x="670" y="200" width="90" height="30" as="geometry"/>
-                </mxCell>
-                <mxCell id="ep_task" value="/task" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=10;" parent="1" vertex="1">
-                    <mxGeometry x="770" y="200" width="80" height="30" as="geometry"/>
-                </mxCell>
-                <mxCell id="ep_fix" value="/fix" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=10;" parent="1" vertex="1">
-                    <mxGeometry x="860" y="200" width="70" height="30" as="geometry"/>
-                </mxCell>
-                <mxCell id="ep_scan" value="/storage/clear" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=10;" parent="1" vertex="1">
-                    <mxGeometry x="570" y="245" width="90" height="30" as="geometry"/>
-                </mxCell>
-                <mxCell id="ep_tokens" value="/design-tokens" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=10;" parent="1" vertex="1">
-                    <mxGeometry x="670" y="245" width="110" height="30" as="geometry"/>
-                </mxCell>
-                <mxCell id="ep_graph" value="/code-graph/*" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=10;" parent="1" vertex="1">
-                    <mxGeometry x="790" y="245" width="110" height="30" as="geometry"/>
-                </mxCell>
-                <mxCell id="svc_label" value="&lt;b&gt;Services&lt;/b&gt;" style="text;html=1;align=left;fontSize=10;fontColor=#666;" parent="1" vertex="1">
-                    <mxGeometry x="395" y="300" width="60" height="20" as="geometry"/>
-                </mxCell>
-                <mxCell id="svc_llm" value="&lt;b&gt;llm.py&lt;/b&gt;&lt;br&gt;generate()&lt;br&gt;generate_task()&lt;br&gt;fix()" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=10;" parent="1" vertex="1">
-                    <mxGeometry x="395" y="325" width="130" height="75" as="geometry"/>
-                </mxCell>
-                <mxCell id="svc_vision" value="&lt;b&gt;serializer.py&lt;/b&gt;&lt;br&gt;Normalized context&lt;br&gt;styles + variables + exports" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=10;" parent="1" vertex="1">
-                    <mxGeometry x="540" y="325" width="130" height="75" as="geometry"/>
-                </mxCell>
-                <mxCell id="svc_css" value="&lt;b&gt;figma_css.py&lt;/b&gt;&lt;br&gt;build_scss()&lt;br&gt;build_html_skeleton()&lt;br&gt;&lt;font color=&#39;#666&#39;&gt;Deterministic, no LLM&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=10;" parent="1" vertex="1">
-                    <mxGeometry x="685" y="325" width="155" height="75" as="geometry"/>
-                </mxCell>
-                <mxCell id="svc_rag" value="&lt;b&gt;rag.py&lt;/b&gt;&lt;br&gt;ChromaDB" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=10;" parent="1" vertex="1">
-                    <mxGeometry x="855" y="325" width="100" height="75" as="geometry"/>
-                </mxCell>
-                <mxCell id="svc_graph" value="&lt;b&gt;code_graph.py&lt;/b&gt;&lt;br&gt;Build &amp; query graph" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=10;" parent="1" vertex="1">
-                    <mxGeometry x="395" y="420" width="130" height="55" as="geometry"/>
-                </mxCell>
-                <mxCell id="svc_rest" value="&lt;b&gt;storage&lt;/b&gt;&lt;br&gt;Guarded clear&lt;br&gt;plugin store + RAG" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=10;" parent="1" vertex="1">
-                    <mxGeometry x="540" y="420" width="130" height="55" as="geometry"/>
-                </mxCell>
-                <mxCell id="svc_fixer" value="&lt;b&gt;import_fixer.py&lt;/b&gt;&lt;br&gt;Auto-fix imports" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=10;" parent="1" vertex="1">
-                    <mxGeometry x="685" y="420" width="130" height="55" as="geometry"/>
-                </mxCell>
-                <mxCell id="llm_label" value="&lt;b&gt;OpenCode Model Backend&lt;/b&gt;" style="text;html=1;align=left;fontSize=10;fontColor=#666;" parent="1" vertex="1">
-                    <mxGeometry x="395" y="510" width="180" height="20" as="geometry"/>
-                </mxCell>
-                <mxCell id="ollama" value="&lt;b&gt;OpenCode&lt;/b&gt;&lt;br&gt;opencode models&lt;br&gt;dynamic per-request model ID" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontSize=10;" parent="1" vertex="1">
-                    <mxGeometry x="395" y="545" width="170" height="60" as="geometry"/>
-                </mxCell>
-                <mxCell id="groq" value="&lt;b&gt;Configured OpenCode providers&lt;/b&gt;&lt;br&gt;Authentication owned by OpenCode&lt;br&gt;FastAPI does not expose provider keys" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontSize=10;" parent="1" vertex="1">
-                    <mxGeometry x="600" y="538" width="210" height="75" as="geometry"/>
-                </mxCell>
-                <mxCell id="e_llm2ollama" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;strokeColor=#9673a6;dashed=1;endArrow=open;exitX=0;exitY=0.5;entryX=0.5;entryY=0;" parent="1" source="svc_llm" target="ollama" edge="1">
-                    <mxGeometry relative="1" as="geometry">
-                        <Array as="points">
-                            <mxPoint x="350" y="362"/>
-                            <mxPoint x="350" y="535"/>
-                        </Array>
-                    </mxGeometry>
-                </mxCell>
-                <mxCell id="e_llm2groq" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;strokeColor=#9673a6;dashed=1;endArrow=open;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" parent="1" source="ollama" target="groq" edge="1">
-                    <mxGeometry relative="1" as="geometry"/>
-                </mxCell>
-                <mxCell id="chromadb" value="&lt;b&gt;ChromaDB&lt;/b&gt;&lt;br&gt;.chromadb/" style="shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;size=10;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=10;" parent="1" vertex="1">
-                    <mxGeometry x="855" y="430" width="100" height="55" as="geometry"/>
+                <mxCell id="rag" value="&lt;b&gt;ChromaDB RAG&lt;/b&gt;&lt;br&gt;.chromadb&lt;br&gt;local embedding all-MiniLM-L6-v2&lt;br&gt;(no LLM, no API key)" style="shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;size=10;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=10;" parent="1" vertex="1">
+                    <mxGeometry x="705" y="390" width="280" height="70" as="geometry"/>
                 </mxCell>
                 <mxCell id="code_graph_file" value="&lt;b&gt;Code Graph&lt;/b&gt;&lt;br&gt;.figma_dev_graph.json" style="shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;size=10;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=10;" parent="1" vertex="1">
-                    <mxGeometry x="855" y="510" width="120" height="55" as="geometry"/>
+                    <mxGeometry x="845" y="470" width="140" height="55" as="geometry"/>
                 </mxCell>
-                <mxCell id="e_ws" value="WebSocket&lt;br&gt;ws://localhost:8000/ws" style="edgeStyle=orthogonalEdgeStyle;rounded=1;strokeWidth=2;strokeColor=#d6b656;fontColor=#997700;fontSize=9;html=1;labelBackgroundColor=#ffffff;" parent="1" source="extractor" target="fastapi" edge="1">
-                    <mxGeometry x="0.2" relative="1" as="geometry">
-                        <mxPoint as="offset"/>
-                    </mxGeometry>
+                <mxCell id="e_mcp2server" value="HTTP to :8000" style="edgeStyle=orthogonalEdgeStyle;rounded=1;strokeWidth=2;strokeColor=#82b366;fontColor=#527a3b;fontSize=9;html=1;labelBackgroundColor=#ffffff;" parent="1" source="mcp_bridge" target="fastapi" edge="1"><mxGeometry relative="1" as="geometry"/></mxCell>
+                <!-- Agent 4 -->
+                <mxCell id="agent4_group" value="&lt;b&gt;Agent 4 — Host Agent&lt;/b&gt;&lt;br&gt;&lt;font color='#888' style='font-size:10px'&gt;Any MCP client · own model writes code&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#56517e;dashed=1;arcSize=6;verticalAlign=top;spacingTop=5;fontSize=11;fontStyle=0;align=center;" parent="1" vertex="1">
+                    <mxGeometry x="1040" y="80" width="300" height="430" as="geometry"/>
                 </mxCell>
-                <mxCell id="agent3_group" value="&lt;b&gt;Agent 3 — Host-Neutral MCPAgent&lt;/b&gt;&lt;br&gt;&lt;font color=&#39;#888&#39; style=&#39;font-size:10px&#39;&gt;mcp_server.py | stdio transport&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#d6b656;dashed=1;arcSize=6;verticalAlign=top;spacingTop=5;fontSize=11;fontStyle=0;align=center;" parent="1" vertex="1">
-                    <mxGeometry x="30" y="387.5" width="250" height="300" as="geometry"/>
+                <mxCell id="mcp_host" value="&lt;b&gt;Claude / Cursor / OpenCode&lt;/b&gt;&lt;br&gt;or any MCP client" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d0cee2;strokeColor=#56517e;fontSize=11;" parent="1" vertex="1">
+                    <mxGeometry x="1060" y="140" width="260" height="45" as="geometry"/>
                 </mxCell>
-                <mxCell id="mcp_bridge" value="&lt;b&gt;MCP Bridge&lt;/b&gt;&lt;br&gt;29 tools via stdio" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=11;" parent="1" vertex="1">
-                    <mxGeometry x="55" y="440" width="200" height="40" as="geometry"/>
-                </mxCell>
-                <mxCell id="mcp_tools" value="&lt;div style=&#39;text-align:left;font-size:9px;line-height:1.5&#39;&gt;&lt;b&gt;Figma&lt;/b&gt; metadata, context, styles, variables, screenshots&lt;br&gt;&lt;b&gt;Project&lt;/b&gt; scan, tokens, graph, target context&lt;br&gt;&lt;b&gt;Code&lt;/b&gt; generate, create/modify tasks, review, write&lt;br&gt;&lt;b&gt;Ops&lt;/b&gt; models, guarded storage clear&lt;br&gt;Works with Claude, Cursor, OpenCode, or any MCP client&lt;/div&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=9;align=left;spacingLeft=10;spacingTop=5;spacingBottom=5;" parent="1" vertex="1">
-                    <mxGeometry x="42.5" y="500" width="225" height="180" as="geometry"/>
-                </mxCell>
-                <mxCell id="e_mcp2server" value="HTTP to :8000" style="edgeStyle=orthogonalEdgeStyle;rounded=1;strokeWidth=2;strokeColor=#82b366;fontColor=#527a3b;fontSize=9;html=1;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" parent="1" source="mcp_bridge" target="plugin_store" edge="1">
-                    <mxGeometry relative="1" as="geometry">
-                        <Array as="points">
-                            <mxPoint x="310" y="460"/>
-                            <mxPoint x="310" y="240"/>
-                        </Array>
-                    </mxGeometry>
-                </mxCell>
-                <mxCell id="agent4_group" value="&lt;b&gt;Agent 4 — Optional Host Agent&lt;/b&gt;&lt;br&gt;&lt;font color=&#39;#888&#39; style=&#39;font-size:10px&#39;&gt;Any MCP-compatible client&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#56517e;dashed=1;arcSize=6;verticalAlign=top;spacingTop=5;fontSize=11;fontStyle=0;align=center;" parent="1" vertex="1">
-                    <mxGeometry x="-380" y="80" width="300" height="480" as="geometry"/>
-                </mxCell>
-                <mxCell id="mcp_host" value="&lt;b&gt;Claude / Cursor / OpenCode&lt;/b&gt;&lt;br&gt;Or any MCP client; host may write directly" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d0cee2;strokeColor=#56517e;fontSize=11;" parent="1" vertex="1">
-                    <mxGeometry x="-360" y="130" width="250" height="45" as="geometry"/>
-                </mxCell>
-                <mxCell id="host_step1" value="1. discover live or cached Figma data" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d0cee2;strokeColor=#56517e;fontSize=9;align=left;spacingLeft=10;" parent="1" vertex="1">
-                    <mxGeometry x="-355" y="195" width="240" height="28" as="geometry"/>
-                </mxCell>
-                <mxCell id="host_step2" value="2. get_design_context() + screenshot" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d0cee2;strokeColor=#56517e;fontSize=9;align=left;spacingLeft=10;" parent="1" vertex="1">
-                    <mxGeometry x="-355" y="230" width="240" height="28" as="geometry"/>
-                </mxCell>
-                <mxCell id="host_step3" value="3. scan_project() → framework + conventions" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d0cee2;strokeColor=#56517e;fontSize=9;align=left;spacingLeft=10;" parent="1" vertex="1">
-                    <mxGeometry x="-355" y="265" width="240" height="28" as="geometry"/>
-                </mxCell>
-                <mxCell id="host_step4" value="4. resolve existing target or new artifact" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d0cee2;strokeColor=#56517e;fontSize=9;align=left;spacingLeft=10;" parent="1" vertex="1">
-                    <mxGeometry x="-355" y="300" width="240" height="28" as="geometry"/>
-                </mxCell>
-                <mxCell id="host_step5" value="5. graph + tokens + existing patterns" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d0cee2;strokeColor=#56517e;fontSize=9;align=left;spacingLeft=10;" parent="1" vertex="1">
-                    <mxGeometry x="-355" y="335" width="240" height="28" as="geometry"/>
-                </mxCell>
-                <mxCell id="host_step6" value="6. write or delegate create/modify operation" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d0cee2;strokeColor=#56517e;fontSize=9;align=left;spacingLeft=10;" parent="1" vertex="1">
-                    <mxGeometry x="-355" y="370" width="240" height="28" as="geometry"/>
-                </mxCell>
-                <mxCell id="host_step7" value="7. review design + code quality" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d0cee2;strokeColor=#56517e;fontSize=9;align=left;spacingLeft=10;" parent="1" vertex="1">
-                    <mxGeometry x="-355" y="405" width="240" height="28" as="geometry"/>
-                </mxCell>
-                <mxCell id="host_step8" value="8. fix P0/P1 issues" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d0cee2;strokeColor=#56517e;fontSize=9;align=left;spacingLeft=10;" parent="1" vertex="1">
-                    <mxGeometry x="-355" y="440" width="240" height="28" as="geometry"/>
-                </mxCell>
-                <mxCell id="host_step9" value="9. write reviewed files" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d0cee2;strokeColor=#56517e;fontSize=9;align=left;spacingLeft=10;" parent="1" vertex="1">
-                    <mxGeometry x="-355" y="475" width="240" height="28" as="geometry"/>
-                </mxCell>
-                <mxCell id="host_step10" value="10. report create/modify paths" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d0cee2;strokeColor=#56517e;fontSize=9;align=left;spacingLeft=10;" parent="1" vertex="1">
-                    <mxGeometry x="-355" y="510" width="240" height="28" as="geometry"/>
-                </mxCell>
-                <mxCell id="e_host2mcp" value="&lt;b&gt;MCP stdio&lt;/b&gt;" style="edgeStyle=orthogonalEdgeStyle;rounded=1;strokeWidth=2;strokeColor=#56517e;fontColor=#56517e;fontSize=10;html=1;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" parent="1" source="mcp_host" target="mcp_bridge" edge="1">
-                    <mxGeometry relative="1" as="geometry">
-                        <Array as="points">
-                            <mxPoint y="153"/>
-                            <mxPoint y="460"/>
-                        </Array>
-                    </mxGeometry>
-                </mxCell>
+                <mxCell id="host_step1" value="1. discover (list_nodes / figma_request_*)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d0cee2;strokeColor=#56517e;fontSize=9;align=left;spacingLeft=10;" parent="1" vertex="1"><mxGeometry x="1060" y="200" width="260" height="28" as="geometry"/></mxCell>
+                <mxCell id="host_step2" value="2. get_design_context + screenshot" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d0cee2;strokeColor=#56517e;fontSize=9;align=left;spacingLeft=10;" parent="1" vertex="1"><mxGeometry x="1060" y="232" width="260" height="28" as="geometry"/></mxCell>
+                <mxCell id="host_step3" value="3. scan_project + code graph + tokens" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d0cee2;strokeColor=#56517e;fontSize=9;align=left;spacingLeft=10;" parent="1" vertex="1"><mxGeometry x="1060" y="264" width="260" height="28" as="geometry"/></mxCell>
+                <mxCell id="host_step4" value="4. (optional) rag_retrieve" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d0cee2;strokeColor=#56517e;fontSize=9;align=left;spacingLeft=10;" parent="1" vertex="1"><mxGeometry x="1060" y="296" width="260" height="28" as="geometry"/></mxCell>
+                <mxCell id="host_step5" value="5. host writes code" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d0cee2;strokeColor=#56517e;fontSize=9;align=left;spacingLeft=10;" parent="1" vertex="1"><mxGeometry x="1060" y="328" width="260" height="28" as="geometry"/></mxCell>
+                <mxCell id="host_step6" value="6. review_design_match + review_code_quality" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d0cee2;strokeColor=#56517e;fontSize=9;align=left;spacingLeft=10;" parent="1" vertex="1"><mxGeometry x="1060" y="360" width="260" height="28" as="geometry"/></mxCell>
+                <mxCell id="host_step7" value="7. fix P0/P1 + write_component_files (+rag_store)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d0cee2;strokeColor=#56517e;fontSize=9;align=left;spacingLeft=10;" parent="1" vertex="1"><mxGeometry x="1060" y="392" width="260" height="28" as="geometry"/></mxCell>
+                <mxCell id="e_host2mcp" value="&lt;b&gt;MCP stdio&lt;/b&gt;" style="edgeStyle=orthogonalEdgeStyle;rounded=1;strokeWidth=2;strokeColor=#56517e;fontColor=#56517e;fontSize=10;html=1;labelBackgroundColor=#ffffff;" parent="1" source="mcp_host" target="mcp_bridge" edge="1"><mxGeometry relative="1" as="geometry"/></mxCell>
+                <!-- Output -->
                 <mxCell id="output_group" value="&lt;b&gt;Output: Component Files&lt;/b&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f0fff0;strokeColor=#52734d;arcSize=6;verticalAlign=top;spacingTop=5;fontSize=11;fontStyle=0;align=center;" parent="1" vertex="1">
-                    <mxGeometry x="380" y="740" width="370" height="120" as="geometry"/>
+                    <mxGeometry x="680" y="545" width="330" height="110" as="geometry"/>
                 </mxCell>
-                <mxCell id="out_ts" value="&lt;b&gt;.component.ts&lt;/b&gt;&lt;br&gt;TypeScript class&lt;br&gt;inputs, outputs, services" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e6ffe6;strokeColor=#52734d;fontSize=9;" parent="1" vertex="1">
-                    <mxGeometry x="395" y="780" width="105" height="60" as="geometry"/>
+                <mxCell id="out_ts" value="&lt;b&gt;.component.ts&lt;/b&gt;&lt;br&gt;TypeScript class" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e6ffe6;strokeColor=#52734d;fontSize=9;" parent="1" vertex="1"><mxGeometry x="700" y="580" width="100" height="60" as="geometry"/></mxCell>
+                <mxCell id="out_html" value="&lt;b&gt;.component.html&lt;/b&gt;&lt;br&gt;Template skeleton" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e6ffe6;strokeColor=#52734d;fontSize=9;" parent="1" vertex="1"><mxGeometry x="810" y="580" width="105" height="60" as="geometry"/></mxCell>
+                <mxCell id="out_scss" value="&lt;b&gt;.component.scss&lt;/b&gt;&lt;br&gt;SCSS from Figma" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e6ffe6;strokeColor=#52734d;fontSize=9;" parent="1" vertex="1"><mxGeometry x="925" y="580" width="100" height="60" as="geometry"/></mxCell>
+                <mxCell id="e_host2out" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;strokeWidth=2;strokeColor=#56517e;dashed=1;endArrow=block;exitX=0.5;exitY=1;" parent="1" source="host_step7" target="output_group" edge="1"><mxGeometry relative="1" as="geometry"/></mxCell>
+                <!-- Build + connection -->
+                <mxCell id="build_box" value="&lt;b&gt;Build &amp;amp; connect&lt;/b&gt;&lt;br&gt;npm run build:plugin → dist/code.js&lt;br&gt;Python 3.13 + .venv313 (gitignored; recreate + pip install)&lt;br&gt;.vscode/mcp.json → .venv313 python + run_mcp.py&lt;br&gt;FastAPI :8000 (npm run start:ai) + plugin open&lt;br&gt;&lt;b&gt;chromadb on py3.13; no LLM&lt;/b&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff5f5;strokeColor=#b85450;arcSize=6;verticalAlign=top;spacingTop=5;fontSize=10;fontStyle=0;align=center;" parent="1" vertex="1">
+                    <mxGeometry x="40" y="545" width="380" height="110" as="geometry"/>
                 </mxCell>
-                <mxCell id="out_html" value="&lt;b&gt;.component.html&lt;/b&gt;&lt;br&gt;Template skeleton&lt;br&gt;from Figma tree" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e6ffe6;strokeColor=#52734d;fontSize=9;" parent="1" vertex="1">
-                    <mxGeometry x="510" y="780" width="110" height="60" as="geometry"/>
-                </mxCell>
-                <mxCell id="out_scss" value="&lt;b&gt;.component.scss&lt;/b&gt;&lt;br&gt;Deterministic SCSS&lt;br&gt;from Figma CSS" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e6ffe6;strokeColor=#52734d;fontSize=9;" parent="1" vertex="1">
-                    <mxGeometry x="630" y="780" width="105" height="60" as="geometry"/>
-                </mxCell>
-                <mxCell id="e_host2out" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;strokeWidth=2;strokeColor=#56517e;dashed=1;endArrow=block;exitX=0.5;exitY=1;" parent="1" source="host_step10" target="output_group" edge="1">
-                    <mxGeometry relative="1" as="geometry">
-                        <Array as="points">
-                            <mxPoint x="-235" y="700"/>
-                            <mxPoint x="565" y="700"/>
-                        </Array>
-                    </mxGeometry>
-                </mxCell>
-                <mxCell id="opt_group" value="&lt;b&gt;Key Optimizations (this session)&lt;/b&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff5f5;strokeColor=#b85450;arcSize=6;verticalAlign=top;spacingTop=5;fontSize=11;fontStyle=0;align=center;fontColor=#b85450;" parent="1" vertex="1">
-                    <mxGeometry x="820" y="720" width="310" height="440" as="geometry"/>
-                </mxCell>
-                <mxCell id="opt_list" value="&lt;div style=&#39;text-align:left;font-size:9px;line-height:1.7&#39;&gt;&#xa;✅ OpenCode-only backend with dynamic model IDs&lt;br&gt;&#xa;✅ Plugin-store-only Figma data source&lt;br&gt;&#xa;✅ Normalized serializer for context/styles/variables&lt;br&gt;&#xa;✅ PNG/JPG/SVG/PDF screenshot tools&lt;br&gt;&#xa;✅ Native MCP image responses&lt;br&gt;&#xa;✅ 29 host-neutral MCP tools&lt;br&gt;&#xa;✅ Guarded clear_storage tool&lt;br&gt;&#xa;✅ Existing-file modify vs new-file create actions&lt;br&gt;&#xa;✅ Code graph navigation before file reads&lt;br&gt;&#xa;✅ Unified npm build + start lifecycle&lt;br&gt;&#xa;✅ Framework-aware target conventions&lt;br&gt;&#xa;&lt;/div&gt;" style="text;html=1;align=left;fontSize=9;spacingLeft=8;spacingTop=0;verticalAlign=top;" parent="1" vertex="1">
-                    <mxGeometry x="830" y="750" width="290" height="380" as="geometry"/>
-                </mxCell>
-                <mxCell id="legend_box" value="" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fafafa;strokeColor=#cccccc;arcSize=8;" parent="1" vertex="1">
-                    <mxGeometry x="1020" y="80" width="160" height="130" as="geometry"/>
-                </mxCell>
-                <mxCell id="legend_title" value="&lt;b&gt;Legend&lt;/b&gt;" style="text;html=1;align=center;fontSize=10;" parent="1" vertex="1">
-                    <mxGeometry x="1060" y="85" width="80" height="18" as="geometry"/>
-                </mxCell>
-                <mxCell id="l1" value="" style="rounded=1;fillColor=#dae8fc;strokeColor=#6c8ebf;" parent="1" vertex="1">
-                    <mxGeometry x="1030" y="110" width="14" height="14" as="geometry"/>
-                </mxCell>
-                <mxCell id="l1t" value="Figma Plugin" style="text;html=1;align=left;fontSize=9;" parent="1" vertex="1">
-                    <mxGeometry x="1050" y="108" width="80" height="18" as="geometry"/>
-                </mxCell>
-                <mxCell id="l2" value="" style="rounded=1;fillColor=#d5e8d4;strokeColor=#82b366;" parent="1" vertex="1">
-                    <mxGeometry x="1030" y="130" width="14" height="14" as="geometry"/>
-                </mxCell>
-                <mxCell id="l2t" value="FastAPI / HTTP" style="text;html=1;align=left;fontSize=9;" parent="1" vertex="1">
-                    <mxGeometry x="1050" y="128" width="80" height="18" as="geometry"/>
-                </mxCell>
-                <mxCell id="l3" value="" style="rounded=1;fillColor=#e1d5e7;strokeColor=#9673a6;" parent="1" vertex="1">
-                    <mxGeometry x="1030" y="150" width="14" height="14" as="geometry"/>
-                </mxCell>
-                <mxCell id="l3t" value="AI Services" style="text;html=1;align=left;fontSize=9;" parent="1" vertex="1">
-                    <mxGeometry x="1050" y="148" width="80" height="18" as="geometry"/>
-                </mxCell>
-                <mxCell id="l4" value="" style="rounded=1;fillColor=#d0cee2;strokeColor=#56517e;" parent="1" vertex="1">
-                    <mxGeometry x="1030" y="170" width="14" height="14" as="geometry"/>
-                </mxCell>
-                <mxCell id="l4t" value="MCP Host" style="text;html=1;align=left;fontSize=9;" parent="1" vertex="1">
-                    <mxGeometry x="1050" y="168" width="80" height="18" as="geometry"/>
-                </mxCell>
+                <!-- Legend -->
+                <mxCell id="legend_box" value="" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fafafa;strokeColor=#cccccc;arcSize=8;" parent="1" vertex="1"><mxGeometry x="1040" y="545" width="300" height="110" as="geometry"/></mxCell>
+                <mxCell id="legend_title" value="&lt;b&gt;Legend&lt;/b&gt;" style="text;html=1;align=center;fontSize=10;" parent="1" vertex="1"><mxGeometry x="1080" y="550" width="80" height="18" as="geometry"/></mxCell>
+                <mxCell id="l1" value="" style="rounded=1;fillColor=#dae8fc;strokeColor=#6c8ebf;" parent="1" vertex="1"><mxGeometry x="1060" y="575" width="14" height="14" as="geometry"/></mxCell>
+                <mxCell id="l1t" value="Figma Plugin" style="text;html=1;align=left;fontSize=9;" parent="1" vertex="1"><mxGeometry x="1085" y="573" width="120" height="18" as="geometry"/></mxCell>
+                <mxCell id="l2" value="" style="rounded=1;fillColor=#d5e8d4;strokeColor=#82b366;" parent="1" vertex="1"><mxGeometry x="1060" y="595" width="14" height="14" as="geometry"/></mxCell>
+                <mxCell id="l2t" value="FastAPI / HTTP" style="text;html=1;align=left;fontSize=9;" parent="1" vertex="1"><mxGeometry x="1085" y="593" width="120" height="18" as="geometry"/></mxCell>
+                <mxCell id="l3" value="" style="rounded=1;fillColor=#fff2cc;strokeColor=#d6b656;" parent="1" vertex="1"><mxGeometry x="1060" y="615" width="14" height="14" as="geometry"/></mxCell>
+                <mxCell id="l3t" value="MCP + Storage/RAG" style="text;html=1;align=left;fontSize=9;" parent="1" vertex="1"><mxGeometry x="1085" y="613" width="140" height="18" as="geometry"/></mxCell>
+                <mxCell id="l4" value="" style="rounded=1;fillColor=#d0cee2;strokeColor=#56517e;" parent="1" vertex="1"><mxGeometry x="1190" y="575" width="14" height="14" as="geometry"/></mxCell>
+                <mxCell id="l4t" value="Host Agent" style="text;html=1;align=left;fontSize=9;" parent="1" vertex="1"><mxGeometry x="1215" y="573" width="120" height="18" as="geometry"/></mxCell>
+                <mxCell id="l5" value="" style="rounded=1;fillColor=#e6ffe6;strokeColor=#52734d;" parent="1" vertex="1"><mxGeometry x="1190" y="595" width="14" height="14" as="geometry"/></mxCell>
+                <mxCell id="l5t" value="Output artifacts" style="text;html=1;align=left;fontSize=9;" parent="1" vertex="1"><mxGeometry x="1215" y="593" width="120" height="18" as="geometry"/></mxCell>
             </root>
         </mxGraphModel>
     </diagram>

@@ -578,7 +578,7 @@ When operating via the figma-dev MCP server, call tools in this order:
 ```
 
 **Figma data is plugin-store-only** — do not expect URL lookups to fetch data from Figma.  
-**No model runs in the service** — the MCP server only serves data and deterministic checks. The host agent's own model writes the code; there is no generation endpoint.
+**No LLM runs in the service** — the MCP server only serves data, deterministic checks, and ChromaDB RAG retrieval (local embeddings; no LLM); `rag_retrieve` returns stored examples to you. The host agent's own model writes the code; there is no generation endpoint.
 
 ### Target resolution
 
